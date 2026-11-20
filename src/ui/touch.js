@@ -21,7 +21,7 @@ export function createTouchControls({ input, onLayout }) {
   const itemButtons = PLAYERS.map((_, i) => [...root.querySelectorAll(`.p${i + 1} .touch-item`)]);
   const shownItems = PLAYERS.map(() => [undefined, undefined]);
   const pointers = new Map();
-  const touchDevice = window.matchMedia('(any-pointer: coarse)');
+  const touchDevice = window.matchMedia('(pointer: coarse)');
   const landscape = window.matchMedia('(orientation: landscape)');
   let inGame = false;
 
@@ -60,7 +60,7 @@ export function createTouchControls({ input, onLayout }) {
   });
 
   function layout() {
-    if (root.hidden) return onLayout({}, touchDevice.matches || navigator.maxTouchPoints > 0);
+    if (root.hidden) return onLayout({}, touchDevice.matches);
     const pads = [...root.querySelectorAll('.touch-player')];
     pads.forEach((pad, i) => {
       for (const button of pad.querySelectorAll('[data-control]')) {
@@ -79,7 +79,7 @@ export function createTouchControls({ input, onLayout }) {
 
   function refresh() {
     reset();
-    root.hidden = !inGame || !(touchDevice.matches || navigator.maxTouchPoints > 0);
+    root.hidden = !inGame || !touchDevice.matches;
     layout();
   }
   touchDevice.addEventListener('change', refresh);

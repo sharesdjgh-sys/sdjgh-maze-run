@@ -38,10 +38,10 @@ export function howtoScreen({ characters = DEFAULT_SETTINGS.characters } = {}) {
     <header class="guide-header">
       <button class="garden-back" data-action="title">돌아가기 <kbd>Esc</kbd></button>
       <p class="garden-eyebrow">처음이어도 괜찮아요. 함께 읽고 출발해요!</p>
-      <h1 id="guide-title">이렇게 놀아요</h1>
+      <h1 id="guide-title">게임 방법</h1>
       <p class="guide-intro">학교에 들렀다가, 내 집에 먼저 도착하면 승리!</p>
     </header>
-    <div class="guide-body" tabindex="0" role="region" aria-label="놀이 방법 안내">
+    <div class="guide-body" tabindex="0" role="region" aria-label="게임 방법 안내">
       <div class="guide-spread">
         <div class="guide-column">
           <section class="guide-section guide-goal" aria-labelledby="guide-goal-title">

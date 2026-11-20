@@ -36,7 +36,7 @@ export function titleScreen({ settings, muted, record }) {
 
       <div class="title-actions">
         <button class="title-start" data-action="setup"><span>시작하기</span><kbd>Enter</kbd></button>
-        <button class="title-howto" data-action="howto">놀이 방법 <kbd>H</kbd></button>
+        <button class="title-howto" data-action="howto">게임 방법 <kbd>H</kbd></button>
       </div>
 
       <footer class="title-footer">${recordLine(record)}</footer>

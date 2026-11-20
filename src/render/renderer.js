@@ -88,7 +88,9 @@ export function computeLayout(width, height, mazeWidth, mazeHeight, insets = {})
   const availableWidth = width - left - right;
   const availableHeight = height - top - bottom;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  const margin = Math.round(clamp(Math.min(width, height) * 0.015, 8, 18));
+  const margin = left || right || top || bottom
+    ? Math.round(clamp(Math.min(width, height) * 0.015, 8, 18))
+    : 0;
   const availW = Math.max(0, availableWidth - margin * 2);
   const availH = Math.max(0, availableHeight - margin * 2);
   const cell = Math.max(4, Math.floor(Math.min(availW / mazeWidth, availH / (mazeHeight + HEADROOM))));
