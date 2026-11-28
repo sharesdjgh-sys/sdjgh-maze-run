@@ -32,6 +32,7 @@ import { createSeries, recordResult, seriesWinner, startNextRound } from './game
 import { MAZE_POOL } from './data/mazePool.js';
 import { CHARACTERS, preloadCharacters } from './render/characters.js';
 import { createRenderer } from './render/renderer.js';
+import { MAP_NAMES } from './render/mapThemes.js';
 import { createVfx, handleVfxEvent, updateVfx } from './render/vfx.js';
 import { errorScreen } from './ui/error.js';
 import { howtoScreen } from './ui/howto.js';
@@ -39,6 +40,7 @@ import { createOverlay } from './ui/overlay.js';
 import { pauseScreen } from './ui/pause.js';
 import { resultScreen } from './ui/result.js';
 import { GRID_COLUMNS, selectScreen } from './ui/select.js';
+import { mapScreen, departureLabel } from './ui/mapSelect.js';
 import { titleScreen } from './ui/title.js';
 import { createTouchControls } from './ui/touch.js';
 
@@ -77,6 +79,8 @@ const input = createInput({ onBlur: () => runAction('pause') });
 const touchControls = createTouchControls({ input, onLayout: renderer.setViewportInsets });
 let vfx = createVfx();
 const mazeDeck = createMazeDeck(MAZE_POOL);
+let nextTheme = load('next-map-theme', 0);
+if (!Number.isInteger(nextTheme) || nextTheme < 0 || nextTheme >= MAP_NAMES.length) nextTheme = 0;
 const backdrop = createMatch({ difficulty: 'easy', seed: MAZE_POOL.easy[0].seed });
 
 const soundButton = document.getElementById('sound-toggle');
@@ -92,6 +96,7 @@ updateSoundButton();
 // ── 설정·기록 ──
 function loadSettings() {
   const s = { ...DEFAULT_SETTINGS, ...load('settings', {}) };
+  if (!Number.isInteger(s.mapTheme) || s.mapTheme < -1 || s.mapTheme >= MAP_NAMES.length) s.mapTheme = DEFAULT_SETTINGS.mapTheme;
   if (!DIFFICULTIES[s.difficulty]) s.difficulty = DEFAULT_SETTINGS.difficulty;
   if (![1, 3].includes(s.bestOf)) s.bestOf = DEFAULT_SETTINGS.bestOf;
   s.fog = Boolean(s.fog);
@@ -170,6 +175,12 @@ function startSeries() {
   startMatch();
 }
 
+function showMaps() {
+  settings.characters = app.select.cursors.map((i) => CHARACTERS[i].id);
+  overlay.show(mapScreen(settings.mapTheme, settings.characters));
+  setScene('maps');
+}
+
 function startMatch() {
   try {
     // 미로는 골라 둔 목록에서 섞어서 꺼냅니다. (?seed=로 정하면 그 미로)
@@ -192,7 +203,12 @@ function startMatch() {
   if (DEBUG) console.info(`[미로] ${app.match.mazeNumber ?? '-'}번 seed=${app.match.seed} 생성 시도=${app.match.attempts}회`);
   vfx = createVfx();
   app.heartbeatIn = 0;
-  renderer.setMaze(app.match.maze, app.match.traps);
+  const rotate = settings.mapTheme === -1;
+  renderer.setMaze(app.match.maze, app.match.traps, rotate ? nextTheme : settings.mapTheme);
+  if (rotate) {
+    nextTheme = (nextTheme + 1) % MAP_NAMES.length;
+    save('next-map-theme', nextTheme);
+  }
   renderer.setSeries(app.series);
   overlay.hide();
   setScene('game');
@@ -264,6 +280,18 @@ function runAction(action) {
       settings.difficulty = a;
       refreshSetup();
       break;
+    case 'mapTheme':
+      if (app.scene !== 'maps') return;
+      settings.mapTheme = Number(a);
+      document.querySelector('[data-depart-label]').textContent = departureLabel(settings.mapTheme);
+      document.querySelectorAll('.map-screen [data-action^="mapTheme:"]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.action === action));
+      });
+      saveSettings();
+      break;
+    case 'maps':
+      if (app.scene === 'setup') showMaps();
+      break;
     case 'bestOf':
       if (app.scene !== 'setup') return;
       settings.bestOf = settings.bestOf === 1 ? 3 : 1;
@@ -297,7 +325,7 @@ function runAction(action) {
       break;
     }
     case 'start':
-      if (app.scene === 'setup') startSeries();
+      if (app.scene === 'maps') startSeries();
       else if (app.scene === 'error') app.series ? startMatch() : startSeries();
       break;
     case 'pause':
@@ -363,7 +391,7 @@ function handleSetupKeys(presses) {
     audio.play(becameReady ? 'ready' : 'click');
     refreshSetup();
   }
-  if (ready[0] && ready[1] && performance.now() - app.select.readySince >= READY_START_DELAY * 1000) startSeries();
+  if (ready[0] && ready[1] && performance.now() - app.select.readySince >= READY_START_DELAY * 1000) showMaps();
 }
 
 function moveCursor(p, dir) {

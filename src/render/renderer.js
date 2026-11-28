@@ -7,6 +7,7 @@
 import { ITEMS, ITEM_RULES, LOOP, MATCH, MOVE, PLAYERS, VFX, VISION } from '../config.js';
 import { characterAnimation } from './character-animation.js';
 import { loadGardenAssets, texturePattern } from './garden.js';
+import { MAP_NAMES, themeAssets } from './mapThemes.js';
 import { DIRS } from '../game/dir.js';
 import { shortestPath } from '../game/maze.js';
 import { compassDirection } from '../game/match.js';
@@ -119,6 +120,7 @@ export function createRenderer(canvas, { debug = false } = {}) {
   let viewportInsets = {};
   let touchMode = false;
   let maze = null;
+  let themeId = 0;
   let traps = null;
   let trapCells = [];
   let mazeImage = null;
@@ -145,7 +147,7 @@ export function createRenderer(canvas, { debug = false } = {}) {
 
   function relayout() {
     layout = computeLayout(window.innerWidth, window.innerHeight, maze?.width ?? 33, maze?.height ?? 19, viewportInsets);
-    mazeImage = maze ? buildMazeImage(maze, traps, layout.cell, dpr, garden) : null;
+    mazeImage = maze ? buildMazeImage(maze, traps, layout.cell, dpr, themeAssets(themeId, garden), themeId) : null;
     staticLayer = null;
     menuDirty = true;
   }
@@ -164,8 +166,8 @@ export function createRenderer(canvas, { debug = false } = {}) {
     bg.addColorStop(1, COLORS.sideTints[1]);
     g.fillStyle = bg;
     g.fillRect(0, 0, layout.width, layout.height);
-    if (garden.backdrop) {
-      const image = garden.backdrop;
+    const image = kind === 'game' ? themeAssets(themeId, garden).backdrop : garden.backdrop;
+    if (image) {
       const scale = Math.max(layout.width / image.width, layout.height / image.height);
       const w = image.width * scale;
       const h = image.height * scale;
@@ -188,7 +190,8 @@ export function createRenderer(canvas, { debug = false } = {}) {
     return layer;
   }
 
-  function setMaze(nextMaze, nextTraps = null) {
+  function setMaze(nextMaze, nextTraps = null, nextTheme = 0) {
+    themeId = nextTheme;
     maze = nextMaze;
     traps = nextTraps;
     trapCells = [];
@@ -861,7 +864,8 @@ export function createRenderer(canvas, { debug = false } = {}) {
         { text: `  ·  ${series.round}판째`, color: COLORS.ink },
       );
     }
-    if (match.mazeNumber) parts.push({ text: `${parts.length ? '  ·  ' : ''}미로 ${match.mazeNumber}번`, color: COLORS.ink });
+    const number = match.mazeNumber ? ` ${match.mazeNumber}번` : '';
+    parts.push({ text: `${parts.length ? '  ·  ' : ''}${MAP_NAMES[themeId]}${number}`, color: COLORS.ink });
     parts.push({ text: `${parts.length ? '  ·  ' : ''}학교 들렀다가 집으로!`, color: COLORS.ink });
     const fontSize = Math.min(44, Math.max(18, m.height * 0.045));
     ctx.save();
@@ -1005,7 +1009,7 @@ function hash(n) {
  * - 바닥: 따뜻한 흙길. 칸마다 밝기가 조금씩 다르고 자갈·풀이 드문드문
  * - 벽: 생울타리. 바닥 그림자 → 아래로 보이는 옆면 → 윗면 → 빛 받는 윗부분 → 잎사귀 무늬 순서로 겹쳐서 입체감
  */
-function buildMazeImage(maze, traps, cell, dpr, garden) {
+function buildMazeImage(maze, traps, cell, dpr, garden, themeId) {
   const { width, height, walls, treasure } = maze;
   const thick = Math.max(4, cell * 0.26); // 생울타리 두께
   const depth = thick * 0.42; // 아래로 보이는 옆면 높이
@@ -1035,6 +1039,7 @@ function buildMazeImage(maze, traps, cell, dpr, garden) {
       g.fillRect(x * cell, y * cell, cell, cell);
       g.globalAlpha = 1;
       // 자갈
+      if (themeId !== 0) continue;
       if (hash(i * 7 + 1) < 0.35) {
         g.fillStyle = COLORS.pebble;
         const px = (x + 0.2 + hash(i * 7 + 2) * 0.6) * cell;
@@ -1131,7 +1136,7 @@ function buildMazeImage(maze, traps, cell, dpr, garden) {
     g.restore();
   };
   strokeHedge(COLORS.hedgeShadow, thick * 1.05, thick * 0.12, depth + thick * 0.28, thick * 0.35); // 바닥 그림자
-  strokeHedge(COLORS.hedgeSide, thick, 0, depth); // 옆면
+  strokeHedge(garden.side ?? COLORS.hedgeSide, thick, 0, depth); // 옆면
   strokeHedge(texturePattern(g, garden.hedge, cell * 1.7) ?? COLORS.hedgeTop, thick, 0, 0); // 윗면
   if (!garden.hedge) strokeHedge(COLORS.hedgeLight, thick * 0.42, -thick * 0.06, -thick * 0.14); // 빛 받는 윗부분
 

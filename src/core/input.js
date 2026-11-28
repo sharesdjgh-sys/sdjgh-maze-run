@@ -32,6 +32,7 @@ export function createInput({ onBlur } = {}) {
   }
 
   function onKeyDown(event) {
+    if (event.target?.closest?.('.map-screen button') && ['Space', 'Enter', 'NumpadEnter'].includes(event.code)) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return; // 브라우저 단축키는 건드리지 않음
     if (CAPTURED_CODES.has(event.code)) event.preventDefault();
     if (event.repeat) {

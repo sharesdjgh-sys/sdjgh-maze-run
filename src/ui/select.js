@@ -41,7 +41,7 @@ export function selectScreen({ settings, cursors, ready, activePlayer = 0 }) {
       <button class="garden-back" data-action="title">돌아가기 <kbd>Esc</kbd></button>
       <p class="garden-eyebrow">오늘의 등하굣길, 누구와 달려 볼까요?</p>
       <h1 id="recruit-title">함께 달릴 친구를 골라요</h1>
-      <p class="recruit-instruction" aria-live="polite">${bothReady ? '둘 다 준비 완료! 곧 출발해요!' : '마음에 드는 친구를 고르고, 준비 버튼을 눌러요'}</p>
+      <p class="recruit-instruction" aria-live="polite">${bothReady ? '둘 다 준비 완료! 이제 맵을 골라요' : '마음에 드는 친구를 고르고, 준비 버튼을 눌러요'}</p>
     </header>
     <div class="recruitment-layout">
       ${player(0)}
@@ -60,7 +60,7 @@ export function selectScreen({ settings, cursors, ready, activePlayer = 0 }) {
         <button class="garden-setting" data-action="bestOf" aria-keyshortcuts="4">${settings.bestOf === 1 ? '한 판 승부' : '3판 2선승'} <span>변경</span></button>
         <button class="garden-setting" data-action="fog" aria-pressed="${settings.fog}" aria-keyshortcuts="5">안개 ${settings.fog ? '켬' : '끔'} <span>변경</span></button>
       </div>
-      <button class="garden-primary recruit-start" data-action="start">이대로 출발! <kbd>Enter</kbd></button>
+      <button class="garden-primary recruit-start" data-action="maps">맵 고르기 <kbd>Enter</kbd></button>
     </footer>
   </main>`;
 }
