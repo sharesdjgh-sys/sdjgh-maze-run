@@ -5,8 +5,9 @@
 
 import { writeFile } from 'node:fs/promises';
 import { DIFFICULTIES, DIFFICULTY_ORDER } from '../src/config.js';
+import { generateCourseMaze } from '../src/game/maze.js';
 import { mazeStats } from '../src/game/analysis.js';
-import { createMatch } from '../src/game/match.js';
+import { createRng } from '../src/core/rng.js';
 
 const CANDIDATES = 3000; // 난이도마다 살펴볼 후보 수
 const POOL_SIZE = 50; // 난이도마다 고를 미로 수
@@ -21,7 +22,7 @@ const summary = [];
 for (const difficulty of DIFFICULTY_ORDER) {
   const rows = [];
   for (let seed = 1; seed <= CANDIDATES; seed++) {
-    const { shortest, wander } = mazeStats(createMatch({ difficulty, seed }).maze);
+    const { shortest, wander } = mazeStats(generateCourseMaze(DIFFICULTIES[difficulty], createRng(seed)).maze);
     rows.push({ seed, shortest, wander });
   }
   const shortest = rows.map((r) => r.shortest);

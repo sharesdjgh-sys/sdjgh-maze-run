@@ -1,7 +1,9 @@
+import { tidePhase, SHOAL_WALK, LADDER_TIME } from './tides.js';
+import { attemptPad, openCrossing } from './ponds.js';
 // 플레이어 이동: 칸 단위 이동, 누르고 있으면 연속 이동, 선입력, 얼음 바닥 미끄러짐 (기획서 3.1, 8.5)
 // 방향은 모두 미로 좌표 기준입니다. 화면 회전은 controls.js에서 미리 바꿔서 넘어옵니다.
 
-import { TRAPS } from '../config.js';
+import { TERRAIN, starsLit } from './terrain.js';
 import { DIRS } from './dir.js';
 import { createEffects, isFrozen, speedMultiplier } from './effects.js';
 import { createBag } from './items.js';
@@ -30,7 +32,14 @@ export function createPlayer(index, start, character, cellCount = 0) {
     finished: false, // 학교에 들른 뒤 집에 도착했는지
     buffer: null, // 선입력 { dir, time }
     bump: null, // 벽에 부딪힌 연출 { dir, timeLeft }
-    slideDir: null, // 얼음 위에서 미끄러지는 방향
+    venom: 0,
+    shieldUntil: 0,
+    hopping: false,
+    entry: null,
+    previousEntry: null,
+    pathBoost: false,
+    bridgeEntry: null,
+    shoalEntry: null,
     stuck: 0, // 거미줄에 묶인 남은 시간
     effects: createEffects(),
     bag: createBag(),
@@ -55,11 +64,23 @@ export function stepPlayer(player, world, command, dt, time) {
   if (player.stuck > 0) player.stuck = Math.max(0, player.stuck - dt);
   for (const dir of command.pressed) player.buffer = { dir, time };
 
+  if (player.shoalEntry && tidePhase(time) === 'flood' && player.moveTimer > dt + EPSILON) {
+    player.x = player.prevX = player.shoalEntry.x;
+    player.y = player.prevY = player.shoalEntry.y;
+    player.shoalEntry = player.entry = player.previousEntry = player.buffer = null;
+    player.moveTimer = 0;
+    player.stuck = LADDER_TIME;
+    player.settled = true;
+    player.stats.trapsHit++;
+    world.onWashout?.(player);
+    return 'held';
+  }
   if (player.moveTimer > 0) {
     player.moveTimer -= dt;
     if (player.moveTimer > EPSILON) return 'moving';
   }
   if (!player.settled) {
+    player.shoalEntry = null;
     player.settled = true;
     world.onArrive?.(player);
   }
@@ -78,29 +99,66 @@ export function stepPlayer(player, world, command, dt, time) {
   let candidates = player.buffer ? [player.buffer.dir] : [];
   for (const dir of command.held) if (!candidates.includes(dir)) candidates.push(dir);
 
-  // 얼음 위에서는 멈추거나 뒤로 돌 수 없고 같은 방향으로 계속 미끄러집니다.
-  // 갈림길에서 옆으로 꺾는 것만 됩니다. (그래서 얼음이 길을 막아 버리는 일은 없습니다)
-  // 벽에 막히면 그때 다시 마음대로 움직일 수 있습니다.
-  const sliding = player.slideDir && canMove(maze, player.x, player.y, player.slideDir);
-  if (sliding) {
-    const along = DIRS[player.slideDir];
-    const isTurn = (d) => DIRS[d].dx * along.dx + DIRS[d].dy * along.dy === 0;
-    const turn = candidates.find((d) => isTurn(d) && canMove(maze, player.x, player.y, d));
-    candidates = [turn ?? player.slideDir];
-  } else {
-    player.slideDir = null;
-  }
-
   const ghostStep = (d) => player.effects.ghost > 0 && DIRS[d]
     && inBounds(maze.width, maze.height, player.x + DIRS[d].dx, player.y + DIRS[d].dy);
-  const dir = candidates.find((d) => canMove(maze, player.x, player.y, d) || ghostStep(d));
+  const bridges = world.bridges;
+  const here = player.y * maze.width + player.x;
+  const shoal = world.traps?.shoals?.get(here);
+  let wading = false;
+  let crossing = null;
+  const dir = candidates.find(d => {
+    if (!DIRS[d]) return false;
+    const next = (player.y + DIRS[d].dy) * maze.width + player.x + DIRS[d].dx;
+    crossing = openCrossing(world.traps, here, next, time);
+    wading = shoal && (shoal.a === next || shoal.b === next);
+    if (wading && tidePhase(time) === 'flood') return false;
+    if (!wading && !crossing && !canMove(maze, player.x, player.y, d) && !ghostStep(d)) return false;
+    const hazard = world.hazards?.get(next);
+    if (hazard?.kind === 'meteor' && hazard.phase === 'active') return false;
+    return bridges?.get(next)?.phase !== 'fallen';
+  });
   if (dir) {
     // 내부 벽 한 겹을 넘을 때만 소모하며, 학교·집·함정 도착은 일반 이동과 같습니다.
-    if (!canMove(maze, player.x, player.y, dir)) player.effects.ghost = 0;
-    const slide = sliding ? TRAPS.ice.slideSpeed : 1;
-    const interval = 1 / (move.cellsPerSecond * speedMultiplier(player.effects) * slide);
+    player.hopping = Boolean(crossing);
+    if (crossing) {
+      const held = attemptPad(crossing, time, world.padRng);
+      world.onPondAttempt?.(player, held);
+      if (!held) {
+        player.hopping = false;
+        player.buffer = null;
+        player.facing = dir;
+        player.prevX = player.x;
+        player.prevY = player.y;
+        player.moveTimer = 0;
+        player.stuck = 0.7;
+        player.stats.trapsHit++;
+        return 'held';
+      }
+    } else if (!wading && !canMove(maze, player.x, player.y, dir)) player.effects.ghost = 0;
+    const terrain = world.terrain ?? TERRAIN[0];
+    const nextX = player.x + DIRS[dir].dx;
+    const nextY = player.y + DIRS[dir].dy;
+    const onPath = trapAt(world.traps, maze.width, nextX, nextY) === TRAP.ICE;
+    const entering = onPath && trapAt(world.traps, maze.width, player.x, player.y) !== TRAP.ICE;
+    const bridge = bridges?.get(nextY * maze.width + nextX);
+    if (bridge) {
+      player.bridgeEntry = { x: player.x, y: player.y };
+      if (bridge.phase === 'open') {
+        bridge.phase = 'cracking';
+        bridge.until = time + 0.98;
+      }
+    }
+    if (!onPath) player.pathBoost = false;
+    if (entering && terrain.pulse) player.pathBoost = starsLit(time);
+    let pace = onPath ? terrain.speed : 1;
+    if (terrain.pulse && !player.pathBoost) pace = 1;
+    if (player.venom > 0) pace *= 0.5;
+    player.shoalEntry = wading ? {x:player.x,y:player.y} : null;
+    const interval = wading ? SHOAL_WALK / speedMultiplier(player.effects) : (crossing ? 1.6 : 1) / (move.cellsPerSecond * speedMultiplier(player.effects) * pace);
     player.prevX = player.x;
     player.prevY = player.y;
+    player.previousEntry = player.entry;
+    player.entry = { x: player.x, y: player.y };
     player.x += DIRS[dir].dx;
     player.y += DIRS[dir].dy;
     // 남은 자투리 시간을 이어 받아서 속도가 프레임에 따라 흔들리지 않게 합니다.
@@ -108,7 +166,6 @@ export function stepPlayer(player, world, command, dt, time) {
     player.moveDuration = interval;
     player.facing = dir;
     player.settled = false;
-    player.slideDir = trapAt(world.traps, maze.width, player.x, player.y) === TRAP.ICE ? dir : null;
     if (player.buffer?.dir === dir) player.buffer = null;
     player.stats.moves += 1;
     return 'moved';

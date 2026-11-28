@@ -83,6 +83,11 @@ export function createAudio({ muted = false } = {}) {
     dark: () => tone({ freq: 170, to: 55, time: 0.65, type: 'sawtooth', gain: 0.16 }),
     immune: () => tone({ freq: 280, to: 640, time: 0.16, type: 'square', gain: 0.1 }),
     web: () => noise({ time: 0.28, freq: 380, type: 'lowpass', gain: 0.3 }),
+    buzz: () => {
+      tone({ freq: 155, to: 235, time: 0.23, type: 'sawtooth', gain: 0.065 });
+      tone({ freq: 185, to: 300, time: 0.26, type: 'sawtooth', gain: 0.07, delay: 0.22 });
+    },
+    splash: () => noise({ time: 0.16, freq: 1200, to: 420, gain: 0.12 }),
     ice: () => noise({ time: 0.4, freq: 2600, to: 700, gain: 0.12 }),
     respawn: () => tone({ freq: 880, time: 0.06, gain: 0.05 }),
     heartbeat: () => {

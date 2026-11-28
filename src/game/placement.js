@@ -85,7 +85,7 @@ export function placeSpecials(maze, { boxPairs = 0, traps = {} } = {}, rng) {
     const [minLen, maxLen] = TRAPS.ice.length;
     const starts = rng.shuffle([...allCells]);
     for (const s of starts) {
-      for (const dirName of rng.shuffle(['right', 'down'])) {
+      for (const dirName of rng.shuffle(['right','down'])) {
         const length = minLen + rng.int(maxLen - minLen + 1);
         const patch = [s];
         let { x, y } = xy(s);

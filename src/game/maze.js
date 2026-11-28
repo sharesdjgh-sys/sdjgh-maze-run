@@ -3,6 +3,7 @@
 // 가로(width)·세로(height)는 홀수라서 정가운데 칸이 정확히 하나 있고, 그 칸에 보물을 둡니다.
 // 화면에 맞게 16:9에 가까운 직사각형 미로를 씁니다. 직사각형도 180° 돌리면 자기 자신과 겹치므로 대칭이 성립합니다.
 
+import { MAZE } from '../config.js';
 import { DIR_LIST, DIRS, dirFromDelta, oppositeDir } from './dir.js';
 
 const ALL_WALLS = 15;
@@ -12,6 +13,13 @@ export class MazeGenerationError extends Error {
     super(message);
     this.name = 'MazeGenerationError';
   }
+}
+
+export function generateCourseMaze(difficulty, rng) {
+  return generateMaze({
+    ...MAZE, width: difficulty.width, height: difficulty.height,
+    windiness: difficulty.windiness ?? MAZE.windiness, braidRatio: difficulty.braidRatio,
+  }, rng);
 }
 
 /**

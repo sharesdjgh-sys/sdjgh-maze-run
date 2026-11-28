@@ -26,7 +26,10 @@ import { startLoop } from './core/loop.js';
 import { createMazeDeck } from './core/mazeDeck.js';
 import { randomSeed } from './core/rng.js';
 import { load, save } from './core/storage.js';
-import { distanceAt } from './game/maze.js';
+import { canMove, distanceAt, shortestPath } from './game/maze.js';
+import { DIR_LIST } from './game/dir.js';
+import { createPlayer } from './game/player.js';
+import { markSeen, visionRadius } from './game/vision.js';
 import { createMatch, pauseMatch, resumeMatch, updateMatch } from './game/match.js';
 import { createSeries, recordResult, seriesWinner, startNextRound } from './game/series.js';
 import { MAZE_POOL } from './data/mazePool.js';
@@ -40,13 +43,15 @@ import { createOverlay } from './ui/overlay.js';
 import { pauseScreen } from './ui/pause.js';
 import { resultScreen } from './ui/result.js';
 import { GRID_COLUMNS, selectScreen } from './ui/select.js';
-import { mapScreen, departureLabel } from './ui/mapSelect.js';
+import { mapScreen, departureLabel, updateMapPreview } from './ui/mapSelect.js';
 import { titleScreen } from './ui/title.js';
 import { createTouchControls } from './ui/touch.js';
 
 const params = new URLSearchParams(window.location.search);
 const DEBUG = params.has('debug');
 const FIXED_SEED = params.has('seed') ? Number(params.get('seed')) >>> 0 : null;
+const previewId = params.get('previewMap');
+const previewTheme = /^[0-3]$/.test(previewId ?? '') ? Number(previewId) : null;
 const PLAY_NOW = DIFFICULTIES[params.get('play')] ? params.get('play') : null;
 
 // 1P/2P 색은 config.js 한 곳에서 정하고 CSS에 넘겨 줍니다.
@@ -103,12 +108,17 @@ function loadSettings() {
   const ids = CHARACTERS.map((c) => c.id);
   const valid = Array.isArray(s.characters) && s.characters.length === 2 && s.characters.every((id) => ids.includes(id));
   if (!valid || s.characters[0] === s.characters[1]) s.characters = [...DEFAULT_SETTINGS.characters];
+  if (previewTheme !== null) {
+    s.mapTheme = previewTheme;
+    s.fog = previewTheme === 2;
+    s.bestOf = 1;
+  }
   if (PLAY_NOW) s.difficulty = PLAY_NOW;
   return s;
 }
 
 function saveSettings() {
-  save('settings', settings);
+  if (previewTheme === null) save('settings', settings);
 }
 
 function today() {
@@ -178,7 +188,37 @@ function startSeries() {
 function showMaps() {
   settings.characters = app.select.cursors.map((i) => CHARACTERS[i].id);
   overlay.show(mapScreen(settings.mapTheme, settings.characters));
+  updateMapPreview(settings.mapTheme, nextTheme);
   setScene('maps');
+}
+
+function stageHazardPractice(match) {
+  const {maze} = match;
+  const crossing = match.traps.shoals?.values().next().value ?? match.traps.crossings?.values().next().value;
+  if (crossing) {
+    match.starts = [crossing.a, crossing.b].map(i => {
+      const x = i % maze.width, y = Math.floor(i / maze.width);
+      const d = DIR_LIST.find(d => canMove(maze,x,y,d.name));
+      return {x:x+d.dx, y:y+d.dy};
+    });
+  } else if (match.comets) {
+    const path = shortestPath(maze,match.starts[0]);
+    if (path.length < 8) return;
+    // 두 친구를 같은 등굣길에 세워 첫 조준과 추월을 바로 연습합니다.
+    match.starts = [path[5],path[1]];
+    match.comets.nextAt = 1;
+  } else {
+    const hazard = match.hazards.values().next().value ?? match.scorpions[0]?.a;
+    if (!hazard) return;
+    const exits = DIR_LIST.filter(d => canMove(maze, hazard.x, hazard.y, d.name));
+    if (exits.length < 2) return;
+    match.starts = exits.slice(0,2).map(d => ({x:hazard.x+d.dx, y:hazard.y+d.dy}));
+  }
+  match.players = match.starts.map((start, i) => {
+    const p = createPlayer(i, start, match.players[i].character, match.maze.walls.length);
+    markSeen(p.seenAt, match.maze, p.x, p.y, visionRadius(p.effects, match.vision), 0);
+    return p;
+  });
 }
 
 function startMatch() {
@@ -187,9 +227,11 @@ function startMatch() {
     const pick = FIXED_SEED !== null ? { seed: FIXED_SEED, number: null } : mazeDeck.next(settings.difficulty);
     app.match = createMatch({
       difficulty: settings.difficulty,
+      themeId: settings.mapTheme === -1 ? nextTheme : settings.mapTheme,
       seed: pick.seed,
       mazeNumber: pick.number,
-      itemSeed: randomSeed(),
+      itemSeed: previewTheme === null ? randomSeed() : 42,
+      padSeed: randomSeed(),
       characters: settings.characters,
       fog: settings.fog,
     });
@@ -200,11 +242,19 @@ function startMatch() {
     setScene('error');
     return;
   }
+  if (previewTheme !== null && params.get('practice') === '1') stageHazardPractice(app.match);
+  if (previewTheme === 3) {
+    for (const p of app.match.players) p.bag[0] = 'slowDown';
+  }
+  if (previewTheme === 2) {
+    app.match.players[0].bag[0] = 'speedUp';
+    app.match.players[1].bag[0] = 'slowDown';
+  }
   if (DEBUG) console.info(`[미로] ${app.match.mazeNumber ?? '-'}번 seed=${app.match.seed} 생성 시도=${app.match.attempts}회`);
   vfx = createVfx();
   app.heartbeatIn = 0;
   const rotate = settings.mapTheme === -1;
-  renderer.setMaze(app.match.maze, app.match.traps, rotate ? nextTheme : settings.mapTheme);
+  renderer.setMaze(app.match.maze, app.match.traps, app.match.themeId);
   if (rotate) {
     nextTheme = (nextTheme + 1) % MAP_NAMES.length;
     save('next-map-theme', nextTheme);
@@ -234,7 +284,7 @@ function showResult({ animate }) {
 
 function finishMatch() {
   recordResult(app.series, app.match.result.winner);
-  addToRecord(app.match);
+  if (previewTheme === null) addToRecord(app.match);
   renderer.celebrate(app.match.result.winner);
   app.lastInput = performance.now();
   showResult({ animate: true });
@@ -283,6 +333,7 @@ function runAction(action) {
     case 'mapTheme':
       if (app.scene !== 'maps') return;
       settings.mapTheme = Number(a);
+      updateMapPreview(settings.mapTheme, nextTheme);
       document.querySelector('[data-depart-label]').textContent = departureLabel(settings.mapTheme);
       document.querySelectorAll('.map-screen [data-action^="mapTheme:"]').forEach(button => {
         button.setAttribute('aria-pressed', String(button.dataset.action === action));
@@ -416,7 +467,7 @@ function moveCursor(p, dir) {
 }
 
 // ── 사건 → 연출·소리 ──
-function soundFor(event) {
+function soundFor(event, themeId) {
   switch (event.type) {
     case 'countdown':
     case 'go':
@@ -432,7 +483,22 @@ function soundFor(event) {
     case 'effectEnd':
       return event.effect === 'freeze' ? 'shatter' : null;
     case 'trap':
+      if (themeId === 0 && event.trap === 'ice') return 'splash';
+      if (themeId === 2) return 'bump';
+      if (themeId === 3) return 'speedUp';
       return event.trap;
+    case 'pondEscape':
+    case 'pondSlip':
+    case 'pondHop': return 'splash';
+    case 'hiveWake': return 'buzz';
+    case 'cometWarning': return 'buzz';
+    case 'hazardHit': return event.kind === 'hive' ? 'bump' : 'shatter';
+    case 'washout': return 'splash';
+    case 'starBlock': return 'immune';
+    case 'scorpionSting':
+      return 'slowDown';
+    case 'bridgeFall':
+      return 'shatter';
     case 'boxRespawn':
       return 'respawn';
     case 'near':
@@ -448,7 +514,7 @@ function processEvents(dt) {
   const { match } = app;
   for (const event of match.events.splice(0)) {
     handleVfxEvent(vfx, event, match);
-    const sound = soundFor(event);
+    const sound = soundFor(event, match.themeId);
     if (sound) audio.play(sound);
   }
   match.players.forEach((player, i) => {

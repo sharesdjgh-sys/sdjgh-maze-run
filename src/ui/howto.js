@@ -1,5 +1,7 @@
+import { TERRAIN } from '../game/terrain.js';
+import { MAP_NAMES } from '../render/mapThemes.js';
 ﻿// 정원 안내서: 승리 조건, 조작, 아이템, 함정을 같은 디자인으로 안내합니다.
-import { DEFAULT_SETTINGS, ITEMS, ITEM_RULES, PLAYERS, TRAPS } from '../config.js';
+import { DEFAULT_SETTINGS, ITEMS, ITEM_RULES, PLAYERS } from '../config.js';
 import { characterImg, getCharacter, iconImg } from '../render/characters.js';
 
 const kbds = keys => keys.map(key => `<kbd>${key}</kbd>`).join('');
@@ -31,8 +33,8 @@ export function howtoScreen({ characters = DEFAULT_SETTINGS.characters } = {}) {
   const items = Object.entries(ITEMS).map(([id, item]) =>
     `<li class="guide-item${item.target === 'enemy' ? ' is-attack' : ''}">${iconImg(id, 'guide-item-icon')}<div><div class="guide-item-heading"><strong>${item.name}</strong><span>${item.target === 'self' ? '나에게' : '상대에게'}</span></div><p>${itemSummary(id, item)}</p></div></li>`
   ).join('');
-  const traps = Object.entries(TRAPS).map(([id, trap]) =>
-    `<li class="guide-item guide-trap">${iconImg(id, 'guide-item-icon')}<div><strong>${trap.name}</strong><p>${id === 'ice' ? '빠르게 미끄러져요. 멈추거나 뒤로 돌 수 없고, 갈림길에선 옆으로 꺾어요.' : trap.desc}</p></div></li>`
+  const traps = TERRAIN.map((terrain, id) =>
+    `<li class="guide-item guide-trap"><span aria-hidden="true">${terrain.mark}</span><div><strong>${MAP_NAMES[id]}</strong><p>${terrain.feature} ${terrain.hint}</p></div></li>`
   ).join('');
   return `<main class="garden-guide howto-card" aria-labelledby="guide-title">
     <header class="guide-header">
@@ -66,7 +68,7 @@ export function howtoScreen({ characters = DEFAULT_SETTINGS.characters } = {}) {
             <ul class="guide-items">${items}</ul>
           </section>
           <section class="guide-section" aria-labelledby="guide-traps-title">
-            <h2 id="guide-traps-title"><span>04</span>발밑의 함정을 조심해요</h2>
+            <h2 id="guide-traps-title"><span>04</span>맵마다 다른 길을 만나요</h2>
             <ul class="guide-items guide-traps">${traps}</ul>
             <p class="guide-fog-note">${iconImg('flashlight', 'guide-note-icon')}<span>안개를 켜면 내 주변만 보여요. 지나온 길도 다시 어두워지니 잘 기억해요!</span></p>
           </section>

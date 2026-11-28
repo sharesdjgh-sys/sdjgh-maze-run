@@ -7,6 +7,7 @@ import { createPlayer, stepPlayer } from '../src/game/player.js';
 import { createRng } from '../src/core/rng.js';
 import {
   DT,
+  walkTicks,
   buildMaze,
   emptyTraps,
   eventsOf,
@@ -60,7 +61,7 @@ describe('이동', () => {
     const state = { time: 0 };
     tick(player, hold('right'), state); // (0,0) → (1,0) 이동 시작
     for (let i = 0; i < 4; i++) tick(player, hold('right'), state);
-    tick(player, press('down'), state); // 도착 0.08초 전에 아래를 톡 누르고 모든 키를 뗌
+    tick(player, press('down'), state); // 도착 전에 아래를 톡 누르고 모든 키를 뗌
     for (let i = 0; i < 10; i++) tick(player, idle(), state);
     expect(player).toMatchObject({ x: 1, y: 1 });
   });
@@ -69,7 +70,7 @@ describe('이동', () => {
     const player = newPlayer();
     const state = { time: 0 };
     tick(player, { held: ['right'], pressed: ['down'], items: [] }, state); // 출발할 때 누른 아래는 너무 이름
-    for (let i = 0; i < 12; i++) tick(player, hold('right'), state);
+    for (let i = 0; i < walkTicks(1); i++) tick(player, hold('right'), state);
     expect(player).toMatchObject({ x: 2, y: 0 });
   });
 
@@ -77,7 +78,7 @@ describe('이동', () => {
     const player = newPlayer();
     const state = { time: 0 };
     tick(player, hold('right'), state);
-    for (let i = 0; i < 10; i++) tick(player, hold('down', 'right'), state);
+    for (let i = 0; i < walkTicks(1); i++) tick(player, hold('down', 'right'), state);
     expect(player).toMatchObject({ x: 1, y: 1 });
   });
 });
@@ -137,11 +138,11 @@ describe('한 판 진행', () => {
     const match = assembleMatch({ maze, boxes: [], traps: emptyTraps(n * n), rng: createRng(1) });
     match.phase = 'playing';
 
-    run(match, 80, [hold('down'), idle()]); // 학교 갈림길을 지나 집 (0,6)까지, 등교를 안 했으니 그대로 진행
+    run(match, walkTicks(6) + 1, [hold('down'), idle()]); // 학교 갈림길을 지나 집 (0,6)까지, 등교를 안 했으니 그대로 진행
     expect(match.players[0]).toMatchObject({ x: 0, y: 6, visitedSchool: false, finished: false });
     expect(match.phase).toBe('playing');
 
-    run(match, 25, [hold('up'), idle()]); // (0,3)까지
+    run(match, walkTicks(3), [hold('up'), idle()]); // (0,3)까지
     run(match, 20, [hold('right'), idle()]); // 학교 (1,3)
     expect(match.players[0].visitedSchool).toBe(true);
     expect(eventsOf(match, 'school')).toHaveLength(1);

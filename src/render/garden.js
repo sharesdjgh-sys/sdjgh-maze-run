@@ -5,8 +5,12 @@ import floorUrl from '../assets/garden/floor.webp';
 import hedgeUrl from '../assets/garden/hedge.webp';
 
 export function loadGardenAssets(onReady) {
+  return loadImages({ backdrop: backdropUrl, floor: floorUrl, hedge: hedgeUrl }, onReady);
+}
+
+export function loadImages(files, onReady) {
   const assets = { readyAt: {} };
-  for (const [key, url] of Object.entries({ backdrop: backdropUrl, floor: floorUrl, hedge: hedgeUrl })) {
+  for (const [key, url] of Object.entries(files)) {
     const img = new Image();
     img.onload = () => {
       assets[key] = img;

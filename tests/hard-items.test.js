@@ -4,7 +4,7 @@ import { rollItem } from '../src/game/items.js';
 import { createMatch, compassDirection, useItem } from '../src/game/match.js';
 import { canMove, cellIndex } from '../src/game/maze.js';
 import { DIRS } from '../src/game/dir.js';
-import { corridorMatch, run, hold } from './helpers.js';
+import { walkTicks, corridorMatch, run, hold } from './helpers.js';
 
 describe('어려움 전용 아이템', () => {
   it.each(['easy', 'normal', 'hard'])('%s의 상자에 난이도별 아이템만 나온다', difficulty => {
@@ -46,7 +46,7 @@ describe('어려움 전용 아이템', () => {
   it.each(['easy', 'normal', 'hard'])('실제 %s 판의 상자도 난이도를 반영한다', difficulty => {
     const m = corridorMatch({boxes: [[1,0]]});
     m.difficulty = difficulty; m.rng = {next: () => 0};
-    run(m,12,[hold('right')]);
+    run(m,walkTicks(1) + 1,[hold('right')]);
     expect(m.players[0].bag[0]).toBe(difficulty === 'hard' ? 'compass' : 'speedUp');
   });
   it('망토로 벽 너머 집에 도착해도 정상적으로 승리한다', () => {

@@ -41,8 +41,8 @@ export const MAZE = {
 };
 
 export const MOVE = {
-  cellsPerSecond: 6, // 기본 이동 속도 (초당 칸 수)
-  bufferTime: 0.15, // 선입력 기억 시간 (초)
+  cellsPerSecond: 4, // 기본 이동 속도 (초당 칸 수)
+  bufferTime: 0.2, // 선입력 기억 시간 (초)
   bumpTime: 0.12, // 벽에 부딪혔을 때 튕기는 연출 시간 (초)
 };
 
@@ -68,16 +68,16 @@ export const ITEMS = {
     shout: '스르륵!', desc: '어려움 전용 · 5초 안에 벽 쪽으로 움직이면 벽 하나를 통과해요. 바깥벽은 통과할 수 없어요',
   },
   speedUp: {
-    emoji: '⚡', name: '번개 신발', target: 'self', duration: 5, multiplier: 1.5, weight: 20,
-    shout: '슝슝!', desc: '5초 동안 내 속도 1.5배',
+    emoji: '⚡', name: '번개 신발', target: 'self', duration: 5, multiplier: 1.3, weight: 20,
+    shout: '슝슝!', desc: '5초 동안 내 속도 1.3배',
   },
   flashlight: {
     emoji: '🔦', name: '손전등', target: 'self', duration: 3, weight: 20, fogOnly: true,
     shout: '반짝!', desc: '3초 동안 내 시야가 넓어지고, 걸려 있던 먹구름도 걷혀요',
   },
   slowDown: {
-    emoji: '🐌', name: '달팽이 저주', target: 'enemy', duration: 4, multiplier: 0.6, weight: 15,
-    shout: '느릿느릿~', desc: '4초 동안 상대 속도 0.6배',
+    emoji: '🐌', name: '달팽이 저주', target: 'enemy', duration: 4, multiplier: 0.5, weight: 15,
+    shout: '느릿느릿~', desc: '4초 동안 상대 속도 0.5배',
   },
   freeze: {
     emoji: '❄️', name: '꽁꽁 얼음', target: 'enemy', duration: 3, weight: 15,

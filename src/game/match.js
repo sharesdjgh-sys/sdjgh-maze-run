@@ -4,12 +4,18 @@
 // 출발점과 집은 판마다 무작위로 바뀌고(pickEnds), 두 사람의 '출발점 → 학교', '학교 → 집' 거리만 똑같습니다.
 // 화면·소리는 match.events에 쌓인 사건을 main.js가 꺼내 가서 처리합니다. (이 파일은 그리지 않음)
 
-import { DIFFICULTIES, ITEMS, ITEM_RULES, MATCH, MAZE, MOVE, TRAPS } from '../config.js';
+import { DIFFICULTIES, ITEMS, ITEM_RULES, MATCH, MOVE } from '../config.js';
+import { createCometShower, updateComets } from './comet.js';
+import { placeShoals } from './tides.js';
+import { placeDesertPits, updateBridge } from './desert.js';
+import { placeScorpions, updateScorpions } from './scorpion.js';
+import { placeHazards, updateHazards } from './hazards.js';
+import { TERRAIN } from './terrain.js';
 import { createRng } from '../core/rng.js';
 import { DIR_LIST } from './dir.js';
 import { applyEffect, tickEffects } from './effects.js';
 import { addToBag, rollItem, takeFromBag } from './items.js';
-import { canMove, cellIndex, distanceAt, distancesFrom, generateMaze } from './maze.js';
+import { canMove, cellIndex, distanceAt, distancesFrom, generateCourseMaze } from './maze.js';
 import { TRAP, pickEnds, placeSpecials } from './placement.js';
 import { EMPTY_COMMAND, createPlayer, stepPlayer } from './player.js';
 import { markSeen, visionFor, visionRadius } from './vision.js';
@@ -24,8 +30,10 @@ const EPSILON = 1e-9;
  */
 export function createMatch({
   difficulty = 'easy',
+  themeId = 0,
   seed = 1,
   itemSeed = seed,
+  padSeed = itemSeed,
   mazeNumber = null,
   characters = ['cat', 'dog'],
   fog = true,
@@ -33,13 +41,21 @@ export function createMatch({
   const diff = DIFFICULTIES[difficulty];
   if (!diff) throw new RangeError(`알 수 없는 난이도예요: ${difficulty}`);
   const rng = createRng(seed);
-  const { maze, attempts } = generateMaze(
-    { ...MAZE, width: diff.width, height: diff.height, windiness: diff.windiness ?? MAZE.windiness, braidRatio: diff.braidRatio },
-    rng,
-  );
-  const { boxes, traps } = placeSpecials(maze, diff, rng);
-  const { starts, homes } = pickEnds(maze, { boxes, traps }, createRng(itemSeed ^ 0x68bc21eb));
+  const { maze, attempts } = generateCourseMaze(diff, rng);
+  const counts = { ...diff.traps };
+  counts.web = 0;
+  if (themeId !== 3) counts.ice = 0;
+  const { boxes, traps } = placeSpecials(maze, { ...diff, traps: counts }, rng);
+  if (themeId === 2) placeDesertPits(maze, boxes, traps, diff.traps.ice, rng);
+  // 정원 물길과 벌집은 미로 시드에 고정하고, 출발점과 집이 그 자리를 피하도록 합니다.
+  const gardenHazards = themeId === 0 ? placeHazards(maze, boxes, traps, maze.starts, maze.homes, themeId, rng) : null;
+  const reserved = gardenHazards ? [...boxes, ...gardenHazards.values()] : boxes;
+  const { starts, homes } = pickEnds(maze, { boxes: reserved, traps }, createRng(itemSeed ^ 0x68bc21eb));
+  if (themeId === 1) placeShoals(maze,boxes,starts,homes,traps,rng);
+  const hazards = gardenHazards ?? placeHazards(maze, boxes, traps, starts, homes, themeId, rng);
   return assembleMatch({
+    hazards,
+    themeId,
     difficulty,
     seed,
     mazeNumber,
@@ -49,6 +65,7 @@ export function createMatch({
     boxes,
     traps,
     rng: createRng(itemSeed ^ 0x5bd1e995),
+    padRng: createRng(padSeed ^ 0x2ae712a3),
     starts,
     homes,
     characters,
@@ -65,11 +82,14 @@ export function assembleMatch({
   boxes,
   traps,
   rng,
+  padRng = rng,
+  hazards = new Map(),
   starts = maze.starts,
   homes = maze.homes,
   characters = ['cat', 'dog'],
   fog = true,
   vision = visionFor(null),
+  themeId = 0,
   ...info
 }) {
   const players = starts.map((start, i) => createPlayer(i, start, characters[i], maze.width * maze.height));
@@ -77,6 +97,7 @@ export function assembleMatch({
 
   const match = {
     ...info,
+    themeId,
     fog,
     vision, // 이 판의 시야 설정 (난이도별 시야 반경, 지나온 길이 사라지는 시간)
     maze,
@@ -92,6 +113,9 @@ export function assembleMatch({
     starts, // 각자의 출발점 (판마다 무작위)
     homes, // 각자의 집 (판마다 무작위)
     homeDist: homes.map((home) => distancesFrom(maze, home)), // 칸마다 각자 집까지의 거리
+    hazards,
+    comets: themeId === 3 ? createCometShower() : null,
+    scorpions: themeId === 2 ? placeScorpions(maze, boxes, traps, starts, homes) : [],
     projectiles: [], // 날아가는 중인 아이템 { from, to, item, slot, t, duration }
     near: [false, false], // 학교에 들른 뒤 집까지 nearDistance 이내로 들어온 적이 있는지
     events: [],
@@ -100,9 +124,18 @@ export function assembleMatch({
   match.world = {
     maze,
     traps,
+    hazards,
     move: MOVE,
+    terrain: TERRAIN[themeId],
+    padRng,
+    onPondAttempt: (p, held) => emit(match, held ? 'pondHop' : 'pondSlip', { player:p.index }),
+    onWashout: p => emit(match, 'washout', { player:p.index }),
+    bridges: themeId === 2 ? new Map() : null,
     onArrive: (player) => handleArrival(match, player),
   };
+  if (match.world.bridges) traps.kind.forEach((kind,i) => {
+    if (kind === TRAP.ICE) match.world.bridges.set(i, { phase: 'open', until: 0 });
+  });
   return match;
 }
 
@@ -130,6 +163,8 @@ export function updateMatch(match, dt, commands = []) {
   if (match.phase !== 'playing') return;
 
   match.time += dt;
+  updateBridge(match);
+  updateHazards(match, dt);
   const { players, maze } = match;
 
   players.forEach((player, i) => {
@@ -148,6 +183,8 @@ export function updateMatch(match, dt, commands = []) {
     markSeen(player.seenAt, maze, player.x, player.y, visionRadius(player.effects, match.vision), match.time);
   });
 
+  if (match.comets && !finished.length) updateComets(match, journeyLeft(match,0) - journeyLeft(match,1));
+  if (match.scorpions.length) updateScorpions(match, dt);
   updateProjectiles(match, dt);
   updateBoxes(match, dt);
   players.forEach((player, i) => {
@@ -183,16 +220,13 @@ function handleArrival(match, player) {
 
   const here = cellIndex(maze.width, player.x, player.y);
   switch (traps.kind[here]) {
-    case TRAP.WEB:
-      player.stuck = TRAPS.web.stuckTime;
-      player.stats.trapsHit += 1;
-      traps.kind[here] = TRAP.NONE; // 거미줄은 한 번 걸리면 끊어져 사라집니다.
-      emit(match, 'trap', { player: player.index, trap: 'web' });
-      break;
     case TRAP.ICE: {
+      if (match.themeId === 0) break;
+      if (match.themeId === 3 && !player.pathBoost) break;
       const cameFrom = cellIndex(maze.width, player.prevX, player.prevY);
       if (traps.kind[cameFrom] !== TRAP.ICE) {
-        player.stats.trapsHit += 1;
+        if (match.themeId === 3) player.shieldUntil = match.time + 3;
+        if (!player.pathBoost && match.world.terrain.speed < 1) player.stats.trapsHit += 1;
         emit(match, 'trap', { player: player.index, trap: 'ice' });
       }
       break;
@@ -244,6 +278,11 @@ export function useItem(match, playerIndex, slot) {
 
 function hitWithItem(match, from, to, item) {
   const target = match.players[to];
+  if (from !== to && target.shieldUntil > match.time) {
+    target.shieldUntil = 0;
+    emit(match, 'starBlock', { player:to, item });
+    return;
+  }
   const outcome = applyEffect(target.effects, item);
   if (outcome === 'immune') {
     emit(match, 'immune', { player: to, item, from });

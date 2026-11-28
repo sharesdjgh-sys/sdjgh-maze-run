@@ -1,4 +1,4 @@
-import { LOOP, MATCH } from '../src/config.js';
+import { LOOP, MATCH, MOVE } from '../src/config.js';
 import { createRng } from '../src/core/rng.js';
 import { DIR_LIST } from '../src/game/dir.js';
 import { canMove, cellIndex, createMazeFromWalls } from '../src/game/maze.js';
@@ -6,6 +6,7 @@ import { assembleMatch, updateMatch } from '../src/game/match.js';
 import { TRAP } from '../src/game/placement.js';
 
 export const DT = LOOP.step;
+export const walkTicks = cells => Math.round(cells / MOVE.cellsPerSecond / DT);
 export const hold = (...dirs) => ({ held: dirs, pressed: [], items: [] });
 export const press = (...dirs) => ({ held: [], pressed: dirs, items: [] });
 export const useSlot = (...slots) => ({ held: [], pressed: [], items: slots });
@@ -28,7 +29,7 @@ export function emptyTraps(cellCount) {
 }
 
 /** 7×7 미로의 맨 윗줄 복도 (0,0)~(6,0). 2P는 (6,6)에 갇혀 있어서 움직이지 않습니다. */
-export function corridorMatch({ boxes = [], traps = {} } = {}) {
+export function corridorMatch({ boxes = [], traps = {}, themeId = 0 } = {}) {
   const n = 7;
   const openings = [];
   for (let x = 0; x < n - 1; x++) openings.push([[x, 0], [x + 1, 0]]);
@@ -36,7 +37,7 @@ export function corridorMatch({ boxes = [], traps = {} } = {}) {
   const trapData = emptyTraps(n * n);
   for (const [x, y] of traps.web ?? []) trapData.kind[cellIndex(n, x, y)] = TRAP.WEB;
   for (const [x, y] of traps.ice ?? []) trapData.kind[cellIndex(n, x, y)] = TRAP.ICE;
-  const match = assembleMatch({
+  const match = assembleMatch({ themeId,
     maze,
     boxes: boxes.map(([x, y]) => ({ x, y, active: true, respawnIn: 0 })),
     traps: trapData,

@@ -1,3 +1,7 @@
+import { drawShoals } from './shoals.js';
+import { drawCreek, drawPondCrossings, extendCreeks } from './ponds.js';
+import { drawComet, drawHazards } from './hazards.js';
+import { drawScorpions } from './scorpions.js';
 // 게임 화면 그리기 (기획서 4.2, 6.1, 8.6)
 // 두 사람이 한 화면을 같이 보고, 16:9 직사각형 미로를 화면 가득 크게 그립니다.
 // 미로는 '정원 생울타리 미로'로 그립니다: 흙길 바닥 + 그림자와 옆면이 있는 입체 생울타리 벽. (v10)
@@ -7,10 +11,11 @@
 import { ITEMS, ITEM_RULES, LOOP, MATCH, MOVE, PLAYERS, VFX, VISION } from '../config.js';
 import { characterAnimation } from './character-animation.js';
 import { loadGardenAssets, texturePattern } from './garden.js';
-import { MAP_NAMES, themeAssets } from './mapThemes.js';
+import { MAP_NAMES, loadMapAssets } from './mapThemes.js';
 import { DIRS } from '../game/dir.js';
-import { shortestPath } from '../game/maze.js';
+import { canMove, shortestPath } from '../game/maze.js';
 import { compassDirection } from '../game/match.js';
+import { TERRAIN, starsLit } from '../game/terrain.js';
 import { TRAP } from '../game/placement.js';
 import { playerRenderPosition } from '../game/player.js';
 import { trailBrightness, visionRadius } from '../game/vision.js';
@@ -134,6 +139,11 @@ export function createRenderer(canvas, { debug = false } = {}) {
 
   const garden = loadGardenAssets(() => { if (layout) relayout(); });
 
+  const mapAssets = [];
+  function activeAssets() {
+    return mapAssets[themeId] ??= loadMapAssets(themeId, () => { if (layout) relayout(); });
+  }
+
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     const { innerWidth: w, innerHeight: h } = window;
@@ -147,7 +157,7 @@ export function createRenderer(canvas, { debug = false } = {}) {
 
   function relayout() {
     layout = computeLayout(window.innerWidth, window.innerHeight, maze?.width ?? 33, maze?.height ?? 19, viewportInsets);
-    mazeImage = maze ? buildMazeImage(maze, traps, layout.cell, dpr, themeAssets(themeId, garden), themeId) : null;
+    mazeImage = maze ? buildMazeImage(maze, traps, layout.cell, dpr, activeAssets(), themeId) : null;
     staticLayer = null;
     menuDirty = true;
   }
@@ -166,7 +176,7 @@ export function createRenderer(canvas, { debug = false } = {}) {
     bg.addColorStop(1, COLORS.sideTints[1]);
     g.fillStyle = bg;
     g.fillRect(0, 0, layout.width, layout.height);
-    const image = kind === 'game' ? themeAssets(themeId, garden).backdrop : garden.backdrop;
+    const image = kind === 'game' ? activeAssets().backdrop : garden.backdrop;
     if (image) {
       const scale = Math.max(layout.width / image.width, layout.height / image.height);
       const w = image.width * scale;
@@ -198,7 +208,7 @@ export function createRenderer(canvas, { debug = false } = {}) {
     if (maze && traps) {
       for (let i = 0; i < traps.kind.length; i++) {
         const kind = traps.kind[i];
-        if (kind === TRAP.WEB) {
+        if (kind === TRAP.WEB || (themeId === 3 && kind === TRAP.ICE)) {
           trapCells.push({ x: i % maze.width, y: Math.floor(i / maze.width), kind });
         }
       }
@@ -244,12 +254,18 @@ export function createRenderer(canvas, { debug = false } = {}) {
     const m = layout.maze;
     const { cell } = m;
 
-    drawTraps(cell);
+    drawTraps(cell, match.time, match.world.bridges);
+    drawPondCrossings(ctx, match.traps.crossings, maze.width, match.time, cell, toPx);
+    drawShoals(ctx, match.traps.shoals, maze.width, match.time + extraTime, cell, toPx);
+    drawHazards(ctx, match.hazards, match.time + extraTime, cell, toPx);
     drawBoxes(match, cell, now);
     if (debug) drawDebugPaths(match, cell);
+    drawScorpions(ctx, match.scorpions, match.time + extraTime, cell, toPx);
     drawFog(match, extraTime);
+    if (match.fog) drawBoxMarkers(match, cell);
     drawDarkClouds(match, cell, extraTime);
     drawFlashlights(match, cell, extraTime);
+    drawComet(ctx, match.comets?.strike, match.time+extraTime, cell, toPx);
     drawSchool(toPx(match.maze.treasure.x, match.maze.treasure.y), cell, now);
     drawHomes(match, cell, now);
     drawStarts(match, cell, now);
@@ -366,14 +382,52 @@ export function createRenderer(canvas, { debug = false } = {}) {
     ctx.globalAlpha = 1;
   }
 
-  // 거미줄 (얼음 바닥은 미로 그림에 미리 그려 둠)
-  function drawTraps(cell) {
-    const web = getIconSprite('web', cell * 0.82, dpr);
-    for (const t of trapCells) {
-      if (traps.kind[t.y * maze.width + t.x] !== TRAP.WEB) continue; // 밟혀서 끊어진 거미줄
-      const p = toPx(t.x, t.y);
-      drawSprite(web, p.x, p.y, 1, 0.9);
+  function drawTraps(cell, time, bridges) {
+    if (themeId === 3) {
+      const lit = starsLit(time);
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold ' + cell * 0.44 + 'px sans-serif';
+      for (const t of trapCells) {
+        const p = toPx(t.x, t.y);
+        ctx.fillStyle = lit ? 'rgba(255,210,100,.32)' : 'rgba(15,15,40,.42)';
+        ctx.fillRect(p.x - cell * 0.39, p.y - cell * 0.39, cell * 0.78, cell * 0.78);
+        if (lit) {
+          ctx.fillStyle = '#fff4b7';
+          ctx.fillText('✦', p.x, p.y);
+        }
+      }
+      ctx.restore();
+      return;
     }
+    if (themeId !== 2) return;
+    ctx.save();
+    const m = layout.maze;
+    for (const [index, bridge] of bridges ?? []) {
+      const x = m.x + (index % maze.width) * cell;
+      const y = m.y + Math.floor(index / maze.width) * cell;
+      if (bridge?.phase === 'fallen') {
+        const pit = ctx.createLinearGradient(0,y,0,y+cell);
+        pit.addColorStop(0,'#301d18'); pit.addColorStop(1,'#8a512d');
+        ctx.fillStyle = pit;
+        ctx.fillRect(x, y + cell*0.12, cell, cell*0.76);
+      } else {
+        const cracking = bridge?.phase === 'cracking';
+        ctx.strokeStyle = cracking ? '#ffad42' : '#704327';
+        ctx.lineWidth = cell * (cracking ? 0.1 : 0.035);
+        ctx.beginPath();
+        {
+          const ax = x + 0.36*cell;
+          ctx.moveTo(ax,y+0.12*cell);
+          ctx.lineTo(ax+0.17*cell,y+0.41*cell);
+          ctx.lineTo(ax+0.02*cell,y+0.54*cell);
+          ctx.lineTo(ax+0.19*cell,y+0.85*cell);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   function drawBoxes(match, cell, now) {
@@ -393,6 +447,19 @@ export function createRenderer(canvas, { debug = false } = {}) {
         ctx.arc(p.x, p.y, cell * 0.24, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
         ctx.stroke();
       }
+    }
+  }
+
+  // 미탐색 지역에서는 상자만 작게 표시하고 안개 자체는 걷지 않습니다.
+  function drawBoxMarkers(match, cell) {
+    const sprite = getIconSprite('box', cell * 0.52, dpr);
+    const fog = fogLayer.image.data;
+    for (const box of match.boxes) {
+      if (!box.active) continue;
+      const alpha = fog[4 * (box.y * match.maze.width + box.x) + 3] / 255;
+      if (alpha === 0) continue;
+      const p = toPx(box.x, box.y);
+      drawSprite(sprite, p.x, p.y, 1, alpha);
     }
   }
 
@@ -614,12 +681,24 @@ export function createRenderer(canvas, { debug = false } = {}) {
     }
     const stepT = player.moveTimer > 0 ? 1 - Math.max(0, player.moveTimer - extraTime) / player.moveDuration : 0;
     const pose = characterAnimation(player, animationTime, extraTime, { reducedMotion: motionPreference.matches });
-    const hop = pose.walking ? Math.sin(stepT * Math.PI) * cell * 0.06 : 0;
+    const lift = player.hopping && !motionPreference.matches ? 0.52 : 0.06;
+    const hop = pose.walking ? Math.sin(stepT * Math.PI) * cell * lift : 0;
     const f = figure(cell, touchMode);
     const { r } = f;
     const top = y - hop;
 
+    if (player.shieldUntil > animationTime) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(153,135,250,.23)';
+      ctx.strokeStyle = '#ffe8a2'; ctx.lineWidth = Math.max(2,cell*.05);
+      ctx.beginPath(); ctx.ellipse(x,top,cell*.53,cell*.56,0,0,Math.PI*2);
+      ctx.fill(); ctx.stroke(); ctx.restore();
+    }
     const ringY = y + f.ringDy;
+    if (player.venom > 0) {
+      ctx.fillStyle = 'rgba(137,65,165,.72)';
+      ellipse(x, ringY, r * 1.28, r * 0.50);
+    }
     if (fx.slowDown > 0) {
       ctx.fillStyle = 'rgba(150, 220, 110, 0.6)';
       ellipse(x, ringY, r * 1.2, r * 0.45);
@@ -672,8 +751,6 @@ export function createRenderer(canvas, { debug = false } = {}) {
 
     if (fx.slowDown > 0) drawSprite(getIconSprite('slowDown', r * 0.95, dpr), x + r * 1.05, ringY - r * 0.1);
     if (fx.freeze > 0) drawIceBlock(x, centerY + f.size * 0.04, f.size * 0.4, fx.freeze);
-    if (player.stuck > 0) drawSprite(getIconSprite('web', f.size * 0.85, dpr), x, centerY + f.size * 0.05, 1, 0.9);
-
     // 학교에 들렀으면 머리 옆에 책가방이 따라다님 (하교 중!)
     if (player.visitedSchool) {
       const gx = x + f.size * 0.3;
@@ -1081,44 +1158,82 @@ function buildMazeImage(maze, traps, cell, dpr, garden, themeId) {
     g.stroke();
   }
 
-  // 얼음 바닥
+  // 서 있는 땅에 붙여 그려, 떠 있는 상자와 다른 시각 신호를 줍니다.
   if (traps) {
+    const pattern = texturePattern(g, garden.path, cell * (themeId === 2 ? 2.8 : 2));
     for (let i = 0; i < width * height; i++) {
       if (traps.kind[i] !== TRAP.ICE) continue;
+      const crossing = traps.crossings?.get(i);
+      if (crossing) {
+        if (i === crossing.a) drawCreek(g, crossing, width, cell);
+        continue;
+      }
       const x = (i % width) * cell;
       const y = Math.floor(i / width) * cell;
-      const ice = g.createLinearGradient(x, y, x + cell, y + cell);
-      ice.addColorStop(0, COLORS.ice[0]);
-      ice.addColorStop(1, COLORS.ice[1]);
-      g.fillStyle = ice;
-      g.beginPath();
-      g.roundRect(x + cell * 0.04, y + cell * 0.04, cell * 0.92, cell * 0.92, cell * 0.12);
-      g.fill();
-      g.strokeStyle = COLORS.iceShine;
-      g.lineWidth = Math.max(1.5, cell * 0.05);
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(x + cell * 0.22, y + cell * 0.5);
-      g.lineTo(x + cell * 0.5, y + cell * 0.22);
-      g.moveTo(x + cell * 0.5, y + cell * 0.78);
-      g.lineTo(x + cell * 0.78, y + cell * 0.5);
-      g.stroke();
+      g.fillStyle = pattern ?? TERRAIN[themeId].colors[1];
+      g.save();
+      if (themeId === 0) {
+        g.translate(x + cell / 2, y + cell / 2);
+        g.scale(cell,cell);
+        g.rotate((hash(i) - 0.5) * 0.55);
+        g.beginPath();
+        g.moveTo(-0.45,0.04);
+        g.bezierCurveTo(-0.44,-0.23,-0.27,-0.30,-0.09,-0.26);
+        g.bezierCurveTo(0.07,-0.20,0.25,-0.40,0.40,-0.18);
+        g.bezierCurveTo(0.55,0.03,0.29,0.30,0.10,0.29);
+        g.bezierCurveTo(-0.14,0.27,-0.45,0.39,-0.45,0.04);
+        g.closePath();
+        const water = g.createLinearGradient(0,-0.29,0,0.30);
+        water.addColorStop(0,'#437f78');
+        water.addColorStop(0.52,'#68b7ad');
+        water.addColorStop(1,'#a7d9be');
+        g.fillStyle = water;
+        g.fill();
+        g.strokeStyle = '#897853';
+        g.lineWidth = 0.035;
+        g.stroke();
+        g.clip();
+        if (garden.path) {
+          g.globalAlpha = 0.20;
+          g.drawImage(garden.path,-0.48,-0.35,0.96,0.7);
+          g.globalAlpha = 1;
+        }
+        g.strokeStyle = '#d6f0d9';
+        g.lineWidth = 0.027;
+        g.beginPath();
+        g.moveTo(-0.33,0.05);
+        g.quadraticCurveTo(-0.24,0.09,-0.14,0.05);
+        g.moveTo(0.09,-0.10);
+        g.quadraticCurveTo(0.19,-0.06,0.31,-0.12);
+        g.stroke();
+      } else {
+        g.fillRect(x, y, cell, cell);
+      }
+      g.restore();
     }
   }
 
   // ── 벽: 생울타리 ──
-  const segments = [];
+  const wallEdges = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const bits = walls[y * width + x];
+      const i = y * width + x;
+      let bits = walls[i];
+      const crossing = traps?.crossings?.get(i) ?? traps?.shoals?.get(i);
+      if (crossing) {
+        const other = crossing.a === i ? crossing.b : crossing.a;
+        if (other === i - width) bits &= ~DIRS.up.wall;
+        if (other === i - 1) bits &= ~DIRS.left.wall;
+      }
       const px = x * cell;
       const py = y * cell;
-      if (bits & 1) segments.push([px, py, px + cell, py]);
-      if (bits & 8) segments.push([px, py, px, py + cell]);
-      if (x === width - 1 && bits & 2) segments.push([px + cell, py, px + cell, py + cell]);
-      if (y === height - 1 && bits & 4) segments.push([px, py + cell, px + cell, py + cell]);
+      if (bits & 1) wallEdges.push([px, py, px + cell, py]);
+      if (bits & 8) wallEdges.push([px, py, px, py + cell]);
+      if (x === width - 1 && bits & 2) wallEdges.push([px + cell, py, px + cell, py + cell]);
+      if (y === height - 1 && bits & 4) wallEdges.push([px, py + cell, px + cell, py + cell]);
     }
   }
+  const segments = extendCreeks(g, wallEdges, traps?.crossings, width, height, cell);
   const hedge = new Path2D();
   for (const [x1, y1, x2, y2] of segments) {
     hedge.moveTo(x1, y1);

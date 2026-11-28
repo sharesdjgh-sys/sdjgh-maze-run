@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DIFFICULTY_ORDER } from '../src/config.js';
+import { DIFFICULTIES, DIFFICULTY_ORDER } from '../src/config.js';
 import { createMazeDeck } from '../src/core/mazeDeck.js';
 import { createRng } from '../src/core/rng.js';
 import { MAZE_POOL } from '../src/data/mazePool.js';
+import { generateCourseMaze } from '../src/game/maze.js';
 import { mazeStats } from '../src/game/analysis.js';
 import { rollItem } from '../src/game/items.js';
 import { createMatch } from '../src/game/match.js';
@@ -16,7 +17,7 @@ describe('미로 목록 (src/data/mazePool.js)', () => {
 
   it.each(DIFFICULTY_ORDER)('%s: 저장된 번호로 지금도 똑같은 미로가 만들어진다', (difficulty) => {
     const changed = MAZE_POOL[difficulty].filter(({ seed, shortest, wander }) => {
-      const stats = mazeStats(createMatch({ difficulty, seed }).maze);
+      const stats = mazeStats(generateCourseMaze(DIFFICULTIES[difficulty], createRng(seed)).maze);
       return stats.shortest !== shortest || stats.wander !== wander;
     });
     // 실패하면: 미로 생성 방식이나 난이도 수치가 바뀐 것입니다. `npm run maze-pool`로 목록을 다시 만드세요.

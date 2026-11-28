@@ -8,7 +8,7 @@ import { useItem } from '../src/game/match.js';
 import { TRAP, placeSpecials } from '../src/game/placement.js';
 import { createSeries, recordResult, seriesWinner } from '../src/game/series.js';
 import { trailBrightness, visionRadius } from '../src/game/vision.js';
-import { DT, buildMaze, corridorMatch, eventsOf, hold, idle, run, useSlot } from './helpers.js';
+import { walkTicks, DT, buildMaze, corridorMatch, eventsOf, hold, idle, run, useSlot } from './helpers.js';
 
 const ticks = (seconds) => Math.round(seconds / DT);
 
@@ -104,7 +104,7 @@ describe('지나온 길 (서서히 어두워짐)', () => {
 
   it('걸어가면 지나온 칸은 예전 시각, 지금 칸은 방금 본 시각으로 기록된다', () => {
     const match = corridorMatch();
-    run(match, ticks(0.9), [hold('right'), idle()]);
+    run(match, walkTicks(6), [hold('right'), idle()]);
     const p = match.players[0];
     const width = match.maze.width;
     expect(p.x).toBeGreaterThanOrEqual(5);
@@ -117,7 +117,7 @@ describe('지나온 길 (서서히 어두워짐)', () => {
 describe('아이템 상자', () => {
   it(`상자를 밟으면 가방 빈 칸에 아이템이 들어가고 상자는 ${ITEM_RULES.boxRespawn}초 뒤 다시 생긴다`, () => {
     const match = corridorMatch({ boxes: [[2, 0]] });
-    run(match, ticks(0.5), [hold('right'), idle()]);
+    run(match, walkTicks(2) + 1, [hold('right'), idle()]);
     expect(match.players[0].bag[0]).not.toBeNull();
     expect(match.boxes[0].active).toBe(false);
     expect(eventsOf(match, 'pickup')).toHaveLength(1);
@@ -131,7 +131,7 @@ describe('아이템 상자', () => {
   it('가방이 가득 차면 아이템을 받지 못하고 상자는 그 자리에 남는다', () => {
     const match = corridorMatch({ boxes: [[2, 0]] });
     match.players[0].bag = ['freeze', 'dark'];
-    run(match, ticks(0.5), [hold('right'), idle()]);
+    run(match, walkTicks(2) + 1, [hold('right'), idle()]);
     expect(match.players[0].bag).toEqual(['freeze', 'dark']);
     expect(match.boxes[0].active).toBe(true);
     expect(eventsOf(match, 'bagFull')).toHaveLength(1);
@@ -176,7 +176,7 @@ describe('아이템 사용', () => {
     run(match, 1, [useSlot(0), idle()]);
     expect(match.players[0].effects.speedUp).toBeGreaterThan(0);
     run(match, ticks(0.5), [hold('right'), idle()]);
-    expect(match.players[0].x).toBe(5); // 6칸/초 × 1.5 = 9칸/초 → 0.5초에 5칸째 출발
+    expect(match.players[0].x).toBe(3); // 초당 5.2칸으로 반 초 동안 세 번째 칸에 진입
   });
 
   it('얼음에 갇히면 못 움직이지만 아이템은 쓸 수 있다', () => {
@@ -186,51 +186,6 @@ describe('아이템 사용', () => {
     run(match, ticks(0.5), [{ held: ['right'], pressed: [], items: [0] }, idle()]);
     expect(match.players[0].x).toBe(0);
     expect(match.players[0].bag[0]).toBeNull();
-  });
-});
-
-describe('함정', () => {
-  it(`거미줄을 밟으면 ${TRAPS.web.stuckTime}초 동안 묶인다`, () => {
-    const match = corridorMatch({ traps: { web: [[1, 0]] } });
-    run(match, ticks(0.2), [hold('right'), idle()]); // (1,0) 거미줄에 도착
-    expect(match.players[0].x).toBe(1);
-    run(match, ticks(TRAPS.web.stuckTime) - 6, [hold('right'), idle()]);
-    expect(match.players[0].x).toBe(1);
-    run(match, 10, [hold('right'), idle()]);
-    expect(match.players[0].x).toBe(2);
-    expect(eventsOf(match, 'trap')[0]).toMatchObject({ trap: 'web', player: 0 });
-  });
-
-  it('거미줄은 한 번 걸리면 사라져서 다시 밟아도 묶이지 않는다', () => {
-    const match = corridorMatch({ traps: { web: [[1, 0]] } });
-    run(match, ticks(0.2), [hold('right'), idle()]); // (1,0) 거미줄에 걸림
-    expect(match.traps.kind[1]).toBe(TRAP.NONE);
-    run(match, ticks(TRAPS.web.stuckTime) + 10, [hold('right'), idle()]);
-    run(match, ticks(1), [hold('left'), idle()]); // 출발점으로 돌아갔다가
-    run(match, ticks(1), [hold('right'), idle()]); // 같은 칸을 다시 지나감
-    expect(eventsOf(match, 'trap').filter((e) => e.trap === 'web')).toHaveLength(1);
-  });
-
-  it('얼음 바닥에서는 키를 떼도 얼음이 끝날 때까지 미끄러진다', () => {
-    const match = corridorMatch({ traps: { ice: [[2, 0], [3, 0], [4, 0]] } });
-    run(match, 20, [hold('right'), idle()]); // (2,0) 얼음으로 들어설 때까지만 누름
-    expect(match.players[0].x).toBe(2);
-    run(match, 8, [hold('left'), idle()]); // 미끄러지는 중에 반대로 눌러도 소용없음
-    run(match, 40);
-    expect(match.players[0].x).toBe(5);
-    expect(eventsOf(match, 'trap').filter((e) => e.trap === 'ice')).toHaveLength(1);
-  });
-
-  it('얼음 위에서도 갈림길에서 옆으로는 꺾을 수 있다 (얼음이 길을 막지 않음)', () => {
-    const n = 7;
-    const openings = [];
-    for (let x = 0; x < n - 1; x++) openings.push([[x, 0], [x + 1, 0]]);
-    openings.push([[3, 0], [3, 1]]); // (3,0)에서 아래로 갈림길
-    const match = corridorMatch({ traps: { ice: [[2, 0], [3, 0], [4, 0]] } });
-    match.maze = match.world.maze = buildMaze(n, n, openings);
-    run(match, 20, [hold('right'), idle()]);
-    run(match, 30, [hold('down'), idle()]);
-    expect(match.players[0]).toMatchObject({ x: 3, y: 1 });
   });
 });
 
