@@ -1,3 +1,4 @@
+import { drawMapObject, preloadMapObjects } from './mapObjects.js';
 import { drawShoals } from './shoals.js';
 import { drawCreek, drawPondCrossings, extendCreeks } from './ponds.js';
 import { drawComet, drawHazards } from './hazards.js';
@@ -9,6 +10,7 @@ import { drawScorpions } from './scorpions.js';
 // 학교·상자·아이템·함정은 3D 아이콘, 집은 캐릭터별로 생성한 전용 에셋입니다.
 
 import { ITEMS, ITEM_RULES, LOOP, MATCH, MOVE, PLAYERS, VFX, VISION } from '../config.js';
+import { drawHitStrokes, sampleHitReaction } from './hit-reaction.js';
 import { characterAnimation } from './character-animation.js';
 import { loadGardenAssets, texturePattern } from './garden.js';
 import { MAP_NAMES, loadMapAssets } from './mapThemes.js';
@@ -119,6 +121,7 @@ export function computeLayout(width, height, mazeWidth, mazeHeight, insets = {})
 
 export function createRenderer(canvas, { debug = false } = {}) {
   const ctx = canvas.getContext('2d');
+  preloadMapObjects();
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let dpr = 1;
   let layout = null;
@@ -265,11 +268,13 @@ export function createRenderer(canvas, { debug = false } = {}) {
     if (match.fog) drawBoxMarkers(match, cell);
     drawDarkClouds(match, cell, extraTime);
     drawFlashlights(match, cell, extraTime);
-    drawComet(ctx, match.comets?.strike, match.time+extraTime, cell, toPx);
+    if (match.comets) {
+      for (const strike of match.comets.strikes) drawComet(ctx, strike, match.time + extraTime, cell, toPx);
+    }
     drawSchool(toPx(match.maze.treasure.x, match.maze.treasure.y), cell, now);
     drawHomes(match, cell, now);
     drawStarts(match, cell, now);
-    for (const player of match.players) drawPlayer(player, cell, extraTime, now, match.time + extraTime);
+    for (const player of match.players) drawPlayer(player, cell, extraTime, now, match.time + extraTime, vfx?.hits[player.index]);
     for (const player of match.players) drawNavigationAid(match, player, cell, extraTime);
     if (!touchMode) for (const player of match.players) drawItemSlots(player, cell, extraTime, now);
     if (vfx) {
@@ -386,16 +391,20 @@ export function createRenderer(canvas, { debug = false } = {}) {
     if (themeId === 3) {
       const lit = starsLit(time);
       ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = 'bold ' + cell * 0.44 + 'px sans-serif';
       for (const t of trapCells) {
-        const p = toPx(t.x, t.y);
-        ctx.fillStyle = lit ? 'rgba(255,210,100,.32)' : 'rgba(15,15,40,.42)';
-        ctx.fillRect(p.x - cell * 0.39, p.y - cell * 0.39, cell * 0.78, cell * 0.78);
+        const p = toPx(t.x,t.y);
+        ctx.globalAlpha = lit ? 1 : 0.46;
+        drawMapObject(ctx,'stars',p.x,p.y,cell*0.84,cell*0.80);
         if (lit) {
-          ctx.fillStyle = '#fff4b7';
-          ctx.fillText('✦', p.x, p.y);
+          ctx.fillStyle = '#fff5ba';
+          ctx.globalAlpha = 0.45+0.28*Math.cos(time*6);
+          ctx.beginPath();
+          ctx.moveTo(p.x,p.y-cell*0.20);
+          ctx.quadraticCurveTo(p.x,p.y,p.x+cell*0.19,p.y);
+          ctx.quadraticCurveTo(p.x,p.y,p.x,p.y+cell*0.20);
+          ctx.quadraticCurveTo(p.x,p.y,p.x-cell*0.19,p.y);
+          ctx.quadraticCurveTo(p.x,p.y,p.x,p.y-cell*0.20);
+          ctx.fill();
         }
       }
       ctx.restore();
@@ -405,26 +414,20 @@ export function createRenderer(canvas, { debug = false } = {}) {
     ctx.save();
     const m = layout.maze;
     for (const [index, bridge] of bridges ?? []) {
-      const x = m.x + (index % maze.width) * cell;
-      const y = m.y + Math.floor(index / maze.width) * cell;
-      if (bridge?.phase === 'fallen') {
-        const pit = ctx.createLinearGradient(0,y,0,y+cell);
-        pit.addColorStop(0,'#301d18'); pit.addColorStop(1,'#8a512d');
-        ctx.fillStyle = pit;
-        ctx.fillRect(x, y + cell*0.12, cell, cell*0.76);
-      } else {
-        const cracking = bridge?.phase === 'cracking';
-        ctx.strokeStyle = cracking ? '#ffad42' : '#704327';
-        ctx.lineWidth = cell * (cracking ? 0.1 : 0.035);
+      const x = m.x + (index%maze.width + 0.5)*cell;
+      const y = m.y + (Math.floor(index/maze.width) + 0.5)*cell;
+      const cracking = bridge.phase === 'cracking';
+      const tremble = cracking ? Math.sin(time*50)*cell*0.035 : 0;
+      drawMapObject(ctx,bridge.phase === 'fallen' ? 'pit' : 'sand',x+tremble,y,cell*0.98,cell*0.83);
+      if (cracking) {
+        ctx.strokeStyle = '#ffcb70';
+        ctx.globalAlpha = 0.55 + 0.35*Math.sin(time*20);
+        ctx.lineWidth = Math.max(1,cell*0.043);
+        ctx.setLineDash([cell*0.15,cell*0.10]);
         ctx.beginPath();
-        {
-          const ax = x + 0.36*cell;
-          ctx.moveTo(ax,y+0.12*cell);
-          ctx.lineTo(ax+0.17*cell,y+0.41*cell);
-          ctx.lineTo(ax+0.02*cell,y+0.54*cell);
-          ctx.lineTo(ax+0.19*cell,y+0.85*cell);
-        }
+        ctx.ellipse(x,y,cell*0.43,cell*0.33,0,0,Math.PI*2);
         ctx.stroke();
+        ctx.globalAlpha = 1;
       }
     }
     ctx.restore();
@@ -659,12 +662,17 @@ export function createRenderer(canvas, { debug = false } = {}) {
     ctx.fill();
   }
 
-  function drawPlayer(player, cell, extraTime, now, animationTime) {
+  function drawPlayer(player, cell, extraTime, now, animationTime, reaction) {
     const config = PLAYERS[player.index];
     const fx = player.effects;
     const pos = playerRenderPosition(player, extraTime);
     let { x, y } = toPx(pos.x, pos.y);
 
+    const hit = sampleHitReaction(reaction, animationTime, player, motionPreference.matches);
+    if (hit) {
+      x += hit.x * cell;
+      y += hit.y * cell;
+    }
     // 벽에 부딪히면 그 방향으로 살짝 튕김
     if (player.bump) {
       const t = 1 - player.bump.timeLeft / MOVE.bumpTime;
@@ -685,7 +693,7 @@ export function createRenderer(canvas, { debug = false } = {}) {
     const hop = pose.walking ? Math.sin(stepT * Math.PI) * cell * lift : 0;
     const f = figure(cell, touchMode);
     const { r } = f;
-    const top = y - hop;
+    const top = y - hop - (hit?.lift ?? 0) * cell;
 
     if (player.shieldUntil > animationTime) {
       ctx.save();
@@ -734,13 +742,17 @@ export function createRenderer(canvas, { debug = false } = {}) {
     ctx.stroke();
     const centerY = top + f.centerDy;
     const headY = top + f.headDy;
-    const sprite = getCharacterSprite(player.character, f.size, dpr, pose.frame, { outline: true });
+    const sprite = getCharacterSprite(player.character, f.size, dpr, hit?.wince ? 2 : pose.frame, { outline: true });
     if (sprite) {
       // 가만히 서 있으면 발을 기준으로 숨쉬듯 살짝 늘었다 줄었다
-      const still = !pose.walking && !motionPreference.matches && fx.freeze <= 0;
+      const still = !hit && !pose.walking && !motionPreference.matches && fx.freeze <= 0;
       const breathe = still ? Math.sin(animationTime * 2.4 + player.index * 1.7) * 0.025 : 0;
       ctx.save();
       ctx.translate(x, ringY);
+      if (hit) {
+        ctx.rotate(hit.tilt);
+        ctx.scale(1 + hit.squash, 1 - hit.squash);
+      }
       ctx.scale((pose.flip ? -1 : 1) * (1 - breathe * 0.5), 1 + breathe);
       // 캐시의 최소 8px·픽셀 반올림 때문에 작은 터치 미로에서 다시 커지지 않게 맞춥니다.
       const spriteScale = touchMode ? f.size / (sprite.width / dpr) : 1;
@@ -749,6 +761,13 @@ export function createRenderer(canvas, { debug = false } = {}) {
     }
     ctx.globalAlpha = 1;
 
+    if (hit) {
+      drawHitStrokes(ctx, x, centerY, f.size, hit);
+      if (hit.dazed) {
+        const sway = motionPreference.matches ? 0 : Math.sin(animationTime * 8) * r * 0.14;
+        drawSprite(getIconSprite('dizzy', f.size * 0.55, dpr), x + f.size * 0.39 + sway, headY + f.size * 0.15);
+      }
+    }
     if (fx.slowDown > 0) drawSprite(getIconSprite('slowDown', r * 0.95, dpr), x + r * 1.05, ringY - r * 0.1);
     if (fx.freeze > 0) drawIceBlock(x, centerY + f.size * 0.04, f.size * 0.4, fx.freeze);
     // 학교에 들렀으면 머리 옆에 책가방이 따라다님 (하교 중!)

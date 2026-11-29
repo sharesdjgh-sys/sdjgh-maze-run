@@ -151,7 +151,7 @@ export function updateHive(match, h, dt) {
         const p = players[f.target];
         p.stuck = Math.max(p.stuck, 1.6);
         p.stats.trapsHit++;
-        match.events.push({type:'hazardHit', kind:'hive', player:p.index});
+        match.events.push({type:'hazardHit', kind:'hive', player:p.index, source:{x:f.x, y:f.y}});
         f.returning = true;
       }
     }

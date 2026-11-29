@@ -1,3 +1,4 @@
+import { drawMapObject } from './mapObjects.js';
 import { COMET_WARNING, COMET_FLASH } from '../game/comet.js';
 import { drawHive } from './beehive.js';
 
@@ -25,14 +26,7 @@ function observatory(ctx, h, progress) {
   if (h.phase === 'warning') {
     line(ctx,'#ffd979',0.08,[[0.32,-0.40],[0.12*(1-progress),-0.16*(1-progress)]]);
   } else if (h.phase === 'active') {
-    ctx.fillStyle = '#584660';
-    ctx.beginPath();
-    ctx.moveTo(-0.3,0.14);
-    for (const p of [[-0.19,-0.18],[0.04,-0.3],[0.28,-0.11],[0.31,0.16],[0.09,0.27],[-0.21,0.24]]) ctx.lineTo(...p);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    line(ctx,'#ec966b',0.04,[[-0.19,-0.18],[-0.02,-0.08],[-0.08,0.08],[0.09,0.27]]);
+    drawMapObject(ctx,'meteor',0,-0.035,0.88,0.77);
   } else {
     line(ctx,'#d4a6e6',0.04,[[-0.08,0.03],[0.07,-0.1]]);
   }
@@ -40,9 +34,9 @@ function observatory(ctx, h, progress) {
 
 
 
-// 낙석과 구분되는 보라색 조준원. 충돌 뒤에는 잔광만 남고 통행은 자유롭습니다.
+// 낙석과 구분되는 보라색 낙하 표식. 충돌 뒤에는 잔광만 남고 통행은 자유롭습니다.
 export function drawComet(ctx, strike, time, cell, toPx) {
-  if (!strike) return;
+  if (!strike || strike.x === null || time < strike.landsAt - COMET_WARNING || time >= strike.landsAt + COMET_FLASH) return;
   const at = toPx(strike.x,strike.y);
   const left = Math.max(0,Math.min(1,(strike.landsAt-time)/COMET_WARNING));
   ctx.save();
@@ -63,13 +57,15 @@ export function drawComet(ctx, strike, time, cell, toPx) {
     ctx.rotate(Math.PI/2);
     line(ctx,'#fff0ff',0.04,[[radius+0.09,0],[radius-0.10,0]]);
   }
-  ctx.translate(0.70*left,-1.15*left);
-  line(ctx,'#b58bff',0.16,[[0.23,-0.39],[0,0]]);
-  line(ctx,'#f4b1ff',0.075,[[0.33,-0.48],[0.035,0.03]]);
-  ctx.beginPath();
-  ctx.arc(0,0,0.12,0,Math.PI*2);
-  ctx.fillStyle = '#fff1ca';
-  ctx.fill();
+  // 먼저 빈 통로에 표식을 보여 주고, 마지막 반 초에 유성이 내려옵니다.
+  const approach = Math.min(1, (strike.landsAt - time) / 0.5);
+  const size = strike.landed ? 0.54*(1-flash) : 0.86;
+  // 왼쪽 아래의 핵이 원의 중심에 닿도록 꼬리 쪽으로 그림 중심을 옮깁니다.
+  if (approach < 1) {
+    const flight = Math.max(0, approach);
+    ctx.globalAlpha *= Math.min(1, (1 - flight) * 5);
+    drawMapObject(ctx,'comet',2.2*flight+size*0.25,-3.3*flight-size*0.21,size,size*0.86);
+  }
   ctx.restore();
 }
 

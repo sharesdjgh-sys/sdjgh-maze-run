@@ -15,7 +15,7 @@ const maps = [
   ['생울타리 정원',1332,'개울 건너편을 향해 움직이면 연잎을 밟고 뛰어요. 잎이 접히면 풍덩! 둑길로 돌아가거나 7초 뒤 다시 시도하세요. 학교 앞에서는 벌이 맴도는 꽃길을 조심하세요.'],
   ['노을빛 부두',2623,'모래가 드러나면 맞은편 사다리 쪽으로 걸으세요. 흰 거품 뒤에는 밀물이 와요. 건너다 휩쓸리면 출발한 사다리에서 2초를 잃어요.'],
   ['사막 유적',198,'학교 입구에 전갈이 있어요. 찌르기가 끝나면 두 전갈이 2.5초간 쉬어요.'],
-  ['별빛 관측소',1209,'세 칸 이상 앞서면 보라색 원이 선두를 겨눠요. 원 안에서 맞으면 1.8초 기절! 뒤따르는 친구는 원을 그대로 지나갈 수 있어요.']
+  ['별빛 관측소',1209,'유성우가 오면 7~10발이 여러 통로에 한 발씩 연달아 떨어져요. 그중 두 발씩은 1P와 2P 근처에 떨어져요. 보라색 원이 뜬 칸을 비우세요. 한 차례가 지나면 16~22초간 맑아요.']
 ];
 const world = document.getElementById('world');
 const practice = document.getElementById('practice');
@@ -23,7 +23,7 @@ let selected = 0;
 practice.onchange = () => openMap(selected);
 function openMap(id) {
   selected = id;
-  document.getElementById('practice-label').textContent = id === 0 ? '연잎 징검길에서 시작' : id === 1 ? '모래톱 양쪽에서 시작' : id === 3 ? '네 칸 차이로 추격 시작' : '함정 앞에서 시작';
+  document.getElementById('practice-label').textContent = id === 0 ? '연잎 징검길에서 시작' : id === 1 ? '모래톱 양쪽에서 시작' : id === 3 ? '학교 근처에서 시작' : '함정 앞에서 시작';
   document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===id)));
   document.getElementById('rule').textContent=maps[id][2];
   const url=new URL(location.protocol==='file:'?'./dist-offline/index.html':'./index.html',location.href);

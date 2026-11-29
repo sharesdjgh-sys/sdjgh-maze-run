@@ -1,28 +1,8 @@
+import { drawMapObject } from './mapObjects.js';
 import { PAD_RECOVERY } from '../game/ponds.js';
 
 export function drawLeaf(ctx, bob) {
-  ctx.translate(0, bob);
-  ctx.fillStyle = 'rgba(28,69,48,.35)';
-  ctx.beginPath();
-  ctx.ellipse(0.01,0.04,0.21,0.14,0,0,Math.PI*2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(-0.04,0);
-  ctx.ellipse(0,0,0.21,0.15,0,0.28,Math.PI*2-0.22);
-  ctx.closePath();
-  ctx.fillStyle = '#7baa55';
-  ctx.fill();
-  ctx.strokeStyle = '#dceca3';
-  ctx.lineWidth = 0.025;
-  ctx.stroke();
-  ctx.strokeStyle = '#52794a';
-  ctx.lineWidth = 0.016;
-  for (const [x,y] of [[-0.17,0],[-0.11,-0.09],[0.06,0.09]]) {
-    ctx.beginPath();
-    ctx.moveTo(-0.04,0);
-    ctx.lineTo(x,y);
-    ctx.stroke();
-  }
+  drawMapObject(ctx,'leaf',0,bob,0.65,0.49);
 }
 
 // 가로로 건너는 두 둑을 기준으로 그린 뒤, 세로 징검길은 통째로 회전합니다.

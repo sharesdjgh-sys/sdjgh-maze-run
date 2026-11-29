@@ -25,7 +25,7 @@ export const DIFFICULTIES = {
 export const DIFFICULTY_ORDER = ['easy', 'normal', 'hard'];
 
 export const DEFAULT_SETTINGS = {
-  mapTheme: -1, // -1이면 매 판 다음 테마로
+  mapTheme: 0,
   difficulty: 'easy',
   bestOf: 1, // 1 = 단판승, 3 = 3판 2선승
   fog: true, // 시야 제한(안개)
@@ -188,7 +188,7 @@ export const MENU_KEYS = {
   game: { Escape: 'pause' },
   maps: {
     Enter: 'start', NumpadEnter: 'start', Escape: 'setup',
-    Digit1: 'mapTheme:0', Digit2: 'mapTheme:1', Digit3: 'mapTheme:2', Digit4: 'mapTheme:3', Digit5: 'mapTheme:-1',
+    Digit1: 'mapTheme:0', Digit2: 'mapTheme:1', Digit3: 'mapTheme:2', Digit4: 'mapTheme:3',
   },
   paused: { Escape: 'resume', KeyR: 'restart', KeyT: 'title' },
   result: { Enter: 'next', NumpadEnter: 'next', KeyC: 'setup', Escape: 'title' },

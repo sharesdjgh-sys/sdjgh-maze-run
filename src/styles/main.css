@@ -84,6 +84,47 @@ button {
   font-size: 20px;
 }
 
+#comet-alert {
+  position: fixed;
+  left: 50%;
+  top: calc(max(var(--controls-top, 0px), env(safe-area-inset-top)) + 8px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#comet-alert:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.23em 0.75em 0.23em 0.4em;
+  border: 2px solid #e5c1ff;
+  border-radius: 14px;
+  background: #352248;
+  color: #fff2c5;
+  box-shadow: 0 3px 0 #241832;
+  font-size: clamp(17px, 2.8vw, 30px);
+  white-space: nowrap;
+  line-height: 1.25;
+}
+#comet-alert small {
+  display: block;
+  color: #efdbff;
+  font-size: clamp(13px, 1.4vw, 16px);
+}
+#comet-alert:not(:empty)::before {
+  content: '';
+  width: 1.5em;
+  height: 1.2em;
+  background: url('../assets/map-objects/comet.webp') center / contain no-repeat;
+}
+#comet-alert[data-position="bottom"] {
+  top: auto;
+  bottom: calc(max(var(--controls-bottom, 0px), env(safe-area-inset-bottom)) + 8px);
+}
+#comet-alert[data-position="middle"] {
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
 /* ── 메뉴 창 ── */
 #overlay {
   position: fixed;

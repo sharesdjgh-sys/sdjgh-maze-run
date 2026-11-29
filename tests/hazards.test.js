@@ -1,10 +1,11 @@
+import { COMET_FLASH } from '../src/game/comet.js';
 import { expect, it } from 'vitest';
 import { createHive } from '../src/game/beehive.js';
 import { createHazard } from '../src/game/hazards.js';
 import { createMatch, pauseMatch } from '../src/game/match.js';
 import { DIR_LIST } from '../src/game/dir.js';
 import { canMove, distancesFrom } from '../src/game/maze.js';
-import { buildMaze, walkTicks, corridorMatch, hold, idle, run } from './helpers.js';
+import { walkTicks, corridorMatch, hold, idle, run } from './helpers.js';
 
 function course(kind, x = 1) {
   const themeId = 3;
@@ -88,55 +89,125 @@ it('낙하 경고 때 달리면 통과하고, 일시정지 동안에는 운석�
   expect(runner.stats.trapsHit).toBe(0);
 });
 
-// 길을 공유하는 하굣길. 실제 이동으로 3칸 차이를 만든 뒤 유성의 피격과 추월을 확인합니다.
-function cometRace(front = 0) {
-  const m = corridorMatch({themeId:3});
-  const road = Array.from({length:14}, (_,x) => [[x,1],[x+1,1]]);
-  m.maze = m.world.maze = buildMaze(15,3,road);
-  m.homes = [{x:14,y:1},{x:14,y:1}];
-  m.homeDist = m.homes.map(p => distancesFrom(m.maze,p));
-  m.players.forEach((p,i) => {
-    const x = i === front ? 3 : 0;
-    Object.assign(p,{x,y:1,prevX:x,prevY:1,visitedSchool:true,facing:'right'});
-  });
-  m.comets.nextAt = 0;
+function observatory() {
+  const m = createMatch({ themeId: 3, seed: 1209, itemSeed: 42 });
+  m.phase = 'playing';
   return m;
 }
 
-it.each([0,1])('3칸 앞선 %i번이 그대로 달리면 유성에 맞고 추격자는 같은 길로 추월한다', front => {
-  const m = cometRace(front);
-  run(m,1,[hold('right'),hold('right')]);
-  expect(m.comets.strike).toMatchObject({target:front,x:6,y:1});
-  run(m,112,[hold('right'),hold('right')]);
-  expect(m.players[front].stats.trapsHit).toBe(1);
-  expect(m.players[1-front].stats.trapsHit).toBe(0);
-  expect(m.players[1-front].x).toBeGreaterThan(m.players[front].x);
-  expect(m.events.filter(e => e.type === 'cometWarning')).toHaveLength(1);
+it('유성우는 긴 간격을 두고 1P 주변, 2P 주변, 학교와 일반 통로에 무작위로 떨어진다', () => {
+  const m = observatory();
+  // 출발점을 벗어난 현재 위치에서 통로를 따라 거리를 잽니다.
+  m.players.forEach(p => {
+    const d = DIR_LIST.find(dir => canMove(m.maze, p.x, p.y, dir.name));
+    p.x = p.prevX = p.x + d.dx;
+    p.y = p.prevY = p.y + d.dy;
+  });
+  const distances = m.players.map(p => distancesFrom(m.maze, p));
+  const near = distances.map(() => new Set());
+  const counts = new Set();
+  expect(m.comets.nextAt).toBe(15);
+  let school = false, elsewhere = false;
+  for (let wave = 0; wave < 16; wave++) {
+    m.time = m.comets.nextAt - 0.04;
+    run(m, 1);
+    expect(m.comets.strikes).toHaveLength(0);
+    run(m, 2);
+    const sites = m.comets.strikes;
+    counts.add(sites.length);
+    expect(sites.length).toBeGreaterThanOrEqual(7);
+    expect(sites.length).toBeLessThanOrEqual(10);
+    const quiet = m.comets.nextAt - (sites.at(-1).landsAt + COMET_FLASH);
+    expect(quiet).toBeGreaterThanOrEqual(16);
+    expect(quiet).toBeLessThanOrEqual(22);
+    for (const player of [0, 1]) expect(sites.filter(s => s.nearPlayer === player)).toHaveLength(2);
+    expect(sites.slice(1).every(site => site.x === null)).toBe(true);
+    for (let i = 1; i < sites.length; i++) {
+      const gap = sites[i].landsAt - sites[i - 1].landsAt;
+      expect(gap).toBeGreaterThanOrEqual(0.32);
+      expect(gap).toBeLessThanOrEqual(0.52);
+    }
+    let landed = 0;
+    while (m.time < sites.at(-1).landsAt + COMET_FLASH + 0.1) {
+      run(m, 1);
+      const impacts = m.events.splice(0).filter(e => e.type === 'cometLand');
+      expect(impacts.length).toBeLessThanOrEqual(1);
+      if (impacts.length) {
+        expect(impacts[0]).toMatchObject({x: sites[landed].x, y: sites[landed].y});
+        landed++;
+      }
+    }
+    for (const site of sites) {
+      const i = site.y * m.maze.width + site.x;
+      expect(m.hazards.has(i)).toBe(false);
+      expect([...m.starts, ...m.homes, ...m.boxes, m.maze.treasure]).not.toContainEqual(expect.objectContaining({x:site.x, y:site.y}));
+      distances.forEach((d, player) => {
+        expect(d[i]).toBeGreaterThan(0);
+        if (d[i] <= 3) near[player].add(i);
+      });
+      if (site.nearPlayer !== undefined) expect(distances[site.nearPlayer][i]).toBeLessThanOrEqual(3);
+      if (m.maze.distToTreasure[i] <= 4) school = true;
+      else if (distances.every(d => d[i] > 3)) elsewhere = true;
+    }
+    expect(new Set(sites.map(s => s.y * m.maze.width + s.x)).size).toBe(sites.length);
+    expect(landed).toBe(sites.length);
+    expect(m.comets.strikes).toHaveLength(0);
+  }
+  expect(counts.size).toBeGreaterThan(1);
+  expect(near.every(positions => positions.size >= 2)).toBe(true);
+  expect(school && elsewhere).toBe(true);
 });
 
-it('격차가 두 칸이면 조준하지 않고, 경고 뒤에 멈추면 유성을 피한다', () => {
-  const m = cometRace();
-  Object.assign(m.players[0],{x:2,prevX:2});
-  run(m,10);
-  expect(m.comets.strike).toBeNull();
-  run(m,1,[hold('right')]);
-  expect(m.comets.strike.target).toBe(0);
-  run(m,75);
-  expect(m.players[0].stats.trapsHit).toBe(0);
+it('이동 중인 두 선수의 다음 표식은 새 위치 근처에 생기고 먼저 뜬 표식은 고정된다', () => {
+  const m = observatory();
+  m.time = m.comets.nextAt;
+  run(m, 1);
+  const shots = m.comets.strikes;
+  const first = {x: shots[0].x, y: shots[0].y};
+  // 두 사람이 서로 반대편으로 이동한 뒤 나오는 예고를 확인합니다.
+  m.players.forEach((p, i) => Object.assign(p, m.starts[1 - i]));
+  run(m, Math.ceil((shots.at(-1).landsAt - m.time) * 60));
+  expect(shots[0]).toMatchObject(first);
+  for (const s of shots.slice(1).filter(s => s.nearPlayer !== undefined)) {
+    const d = distancesFrom(m.maze, m.players[s.nearPlayer])[s.y * m.maze.width + s.x];
+    expect(d).toBeGreaterThanOrEqual(1);
+    expect(d).toBeLessThanOrEqual(3);
+  }
 });
 
-it('별빛 방패는 추적 유성을 한 번 막고, 일시정지 동안에는 유성이 떨어지지 않는다', () => {
-  const m = cometRace();
-  m.players[0].shieldUntil = 4;
-  run(m,1,[hold('right'),hold('right')]);
+function enterWarning(m) {
+  run(m, Math.ceil(m.comets.nextAt * 60) + 1);
+  const {x, y} = m.comets.strikes[0];
+  for (const p of m.players) Object.assign(p, {x, y, prevX:x, prevY:y});
+  return {x, y};
+}
+
+it('낙하 칸을 공유한 두 사람은 동시에 맞으며 잔광에는 다시 맞지 않는다', () => {
+  const m = observatory();
+  enterWarning(m);
+  run(m, 95);
+  expect(m.players.map(p => p.stats.trapsHit)).toEqual([1,1]);
+  expect(m.players.every(p => p.stuck > 0)).toBe(true);
+});
+
+it.each([0,1])('경고를 보고 피한 %i번은 안전하며, 남은 사람은 별빛 방패로 막는다', runner => {
+  const m = observatory();
+  const {x, y} = enterWarning(m);
+  const waiting = m.players[1 - runner];
+  waiting.shieldUntil = m.time + 3;
   pauseMatch(m);
-  run(m,120);
-  expect(m.comets.strike.landed).toBe(false);
+  run(m, 120);
+  expect(m.comets.strikes[0].landed).toBe(false);
   m.phase = 'playing';
-  run(m,60,[hold('right'),hold('right')]);
-  expect(m.players[0].shieldUntil).toBe(0);
-  expect(m.players[0].stats.trapsHit).toBe(0);
-  expect(m.events.some(e => e.type === 'starBlock')).toBe(true);
+  const exit = DIR_LIST.find(d => canMove(m.maze, x, y, d.name));
+  const commands = [idle(), idle()];
+  commands[runner] = hold(exit.name);
+  run(m, 1, commands);
+  run(m, 75);
+  expect(m.players.map(p => p.stats.trapsHit)).toEqual([0,0]);
+  expect(Math.abs(m.players[runner].x - x) + Math.abs(m.players[runner].y - y)).toBe(1);
+  expect(waiting.shieldUntil).toBe(0);
+  expect(m.events).toContainEqual({type:'starBlock', player:1 - runner});
 });
 
 it.each([[0,1332],[3,1209]])('맵 %i의 함정을 모두 피해도 학교와 집에 걸어갈 수 있다', (themeId, seed) => {

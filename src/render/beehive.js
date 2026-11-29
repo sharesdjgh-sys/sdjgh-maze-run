@@ -1,3 +1,4 @@
+import { drawMapObject } from './mapObjects.js';
 const TAU = Math.PI * 2;
 
 function oval(ctx, x, y, rx, ry, tilt, color) {
@@ -12,12 +13,7 @@ function bee(ctx, x, y, size, t, facing) {
   ctx.translate(x,y);
   ctx.scale(facing * size, size);
   ctx.rotate(-0.18 + Math.sin(t * 16) * 0.12);
-  oval(ctx, -0.19,-0.45,0.65,0.42,-0.6,'#54645e');
-  oval(ctx, -0.18,-0.48,0.54,0.32,-0.6,'#e7fffb');
-  oval(ctx, 0,0,0.96,0.62,0,'#443421');
-  oval(ctx,-0.07,-0.03,0.73,0.46,0,'#ffc24e');
-  oval(ctx,-0.26,-0.04,0.18,0.46,-0.12,'#583b22');
-  oval(ctx,0.57,-0.02,0.35,0.43,0,'#3d3021');
+  drawMapObject(ctx,'bee',0,-0.12,2.6);
   ctx.restore();
 }
 
@@ -60,36 +56,7 @@ export function drawHive(ctx, h, time) {
   ctx.save();
   ctx.translate(x,y-0.24);
   ctx.rotate(swing);
-  ctx.translate(0,0.24);
-  ctx.beginPath();
-  ctx.moveTo(-0.04,-0.25);
-  ctx.bezierCurveTo(-0.20,-0.23,-0.32,0.01,-0.27,0.14);
-  ctx.bezierCurveTo(-0.23,0.32,0.23,0.30,0.27,0.11);
-  ctx.bezierCurveTo(0.30,-0.02,0.17,-0.24,0.04,-0.25);
-  ctx.closePath();
-  ctx.fillStyle = '#e9ad51';
-  ctx.fill();
-  ctx.strokeStyle = '#694826';
-  ctx.lineWidth = 0.045;
-  ctx.stroke();
-  ctx.save();
-  ctx.clip();
-  for (let i=0; i<4; i++) {
-    const band = -0.18 + i * 0.105;
-    ctx.beginPath();
-    ctx.moveTo(-0.33,band);
-    ctx.quadraticCurveTo(0,band+0.14,0.33,band-0.02);
-    ctx.strokeStyle = '#ab6b31';
-    ctx.lineWidth = 0.048;
-    ctx.stroke();
-    ctx.translate(0,-0.027);
-    ctx.strokeStyle = '#ffda83';
-    ctx.lineWidth = 0.023;
-    ctx.stroke();
-    ctx.translate(0,0.027);
-  }
-  ctx.restore();
-  oval(ctx,0.085,0.105,0.085,0.067,-0.12,'#56351f');
+  drawMapObject(ctx,'hive',0,0.30,0.53,0.65);
   ctx.restore();
   if (warning) {
     for (const side of [-1,1]) {

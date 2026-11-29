@@ -1,3 +1,4 @@
+import { playerRenderPosition } from './player.js';
 import { placeCrossings } from './ponds.js';
 import { createHive, flowerLaneHives, placeRefuges, updateHive } from './beehive.js';
 import { bypassablePairs } from './bypass.js';
@@ -100,11 +101,12 @@ export function updateHazards(match, dt) {
       const backingOut = p.x !== h.x || p.y !== h.y;
       const entry = backingOut ? p.previousEntry : p.entry;
       if (!entry) continue;
+      const contact = playerRenderPosition(p);
       stopAt(p, entry, 0.45);
       p.entry = null;
       p.previousEntry = null;
       p.stats.trapsHit++;
-      match.events.push({ type: 'hazardHit', kind: h.kind, player: p.index });
+      match.events.push({ type: 'hazardHit', kind: h.kind, player: p.index, contact });
     }
   }
 }

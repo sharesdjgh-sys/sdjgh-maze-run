@@ -1,3 +1,4 @@
+import { playerRenderPosition } from './player.js';
 import { bypassablePairs } from './bypass.js';
 import { TRAP } from './placement.js';
 
@@ -25,6 +26,7 @@ export function updateBridge(match) {
       const x = leavingPrevious ? p.prevX : p.x;
       const y = leavingPrevious ? p.prevY : p.y;
       if (!p.bridgeEntry || (y * width + x !== index && p.y * width + p.x !== index)) continue;
+      const contact = playerRenderPosition(p);
       p.x = p.prevX = p.bridgeEntry.x;
       p.y = p.prevY = p.bridgeEntry.y;
       p.moveTimer = 0;
@@ -32,7 +34,7 @@ export function updateBridge(match) {
       p.buffer = null;
       p.bridgeEntry = null;
       p.stats.trapsHit++;
-      match.events.push({type:'bridgeFall', player:p.index});
+      match.events.push({type:'bridgeFall', player:p.index, contact });
     }
   }
 }

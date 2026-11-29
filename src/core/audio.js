@@ -68,6 +68,15 @@ export function createAudio({ muted = false } = {}) {
     countdown: () => tone({ freq: 523, time: 0.16, type: 'square', gain: 0.12 }),
     go: () => notes([784, 1047], { gap: 0.06, time: 0.3, type: 'square', gain: 0.12 }),
     bump: () => tone({ freq: 150, to: 90, time: 0.08, type: 'triangle', gain: 0.2 }),
+    meteorImpact: () => {
+      tone({ freq: 185, to: 62, time: 0.23, type: 'triangle', gain: 0.38 });
+      noise({ freq: 1700, to: 290, time: 0.17, gain: 0.23 });
+    },
+    cometImpact: () => {
+      tone({ freq: 210, to: 76, time: 0.22, gain: 0.32 });
+      tone({ freq: 950, to: 380, time: 0.27, type: 'triangle', gain: 0.16 });
+    },
+    sting: () => tone({ freq: 890, to: 205, time: 0.13, type: 'triangle', gain: 0.23 }),
     pickup: () => notes([660, 990], { gap: 0.07, time: 0.12, type: 'triangle', gain: 0.22 }),
     school: () => notes([659, 523, 587, 392], { gap: 0.16, time: 0.3, type: 'triangle', gain: 0.2 }), // 딩동댕동 학교 종
     bagFull: () => tone({ freq: 190, time: 0.2, type: 'sawtooth', gain: 0.1 }),

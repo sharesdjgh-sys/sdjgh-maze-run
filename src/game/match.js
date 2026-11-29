@@ -34,6 +34,7 @@ export function createMatch({
   seed = 1,
   itemSeed = seed,
   padSeed = itemSeed,
+  cometSeed = itemSeed,
   mazeNumber = null,
   characters = ['cat', 'dog'],
   fog = true,
@@ -65,6 +66,7 @@ export function createMatch({
     boxes,
     traps,
     rng: createRng(itemSeed ^ 0x5bd1e995),
+    cometRng: createRng(cometSeed ^ 0x598f7d1b),
     padRng: createRng(padSeed ^ 0x2ae712a3),
     starts,
     homes,
@@ -83,6 +85,7 @@ export function assembleMatch({
   traps,
   rng,
   padRng = rng,
+  cometRng = rng,
   hazards = new Map(),
   starts = maze.starts,
   homes = maze.homes,
@@ -114,7 +117,7 @@ export function assembleMatch({
     homes, // 각자의 집 (판마다 무작위)
     homeDist: homes.map((home) => distancesFrom(maze, home)), // 칸마다 각자 집까지의 거리
     hazards,
-    comets: themeId === 3 ? createCometShower() : null,
+    comets: themeId === 3 ? createCometShower(maze, { hazards, starts, homes, boxes }, cometRng) : null,
     scorpions: themeId === 2 ? placeScorpions(maze, boxes, traps, starts, homes) : [],
     projectiles: [], // 날아가는 중인 아이템 { from, to, item, slot, t, duration }
     near: [false, false], // 학교에 들른 뒤 집까지 nearDistance 이내로 들어온 적이 있는지
@@ -129,7 +132,7 @@ export function assembleMatch({
     terrain: TERRAIN[themeId],
     padRng,
     onPondAttempt: (p, held) => emit(match, held ? 'pondHop' : 'pondSlip', { player:p.index }),
-    onWashout: p => emit(match, 'washout', { player:p.index }),
+    onWashout: (p, contact) => emit(match, 'washout', { player:p.index, contact }),
     bridges: themeId === 2 ? new Map() : null,
     onArrive: (player) => handleArrival(match, player),
   };
@@ -183,7 +186,7 @@ export function updateMatch(match, dt, commands = []) {
     markSeen(player.seenAt, maze, player.x, player.y, visionRadius(player.effects, match.vision), match.time);
   });
 
-  if (match.comets && !finished.length) updateComets(match, journeyLeft(match,0) - journeyLeft(match,1));
+  if (match.comets && !finished.length) updateComets(match);
   if (match.scorpions.length) updateScorpions(match, dt);
   updateProjectiles(match, dt);
   updateBoxes(match, dt);

@@ -1,10 +1,5 @@
 import { PAD_RECOVERY } from '../game/ponds.js';
-import { drawLeaf } from '../render/ponds.js';
-import { drawScorpions } from '../render/scorpions.js';
-import { drawComet, drawHazards } from '../render/hazards.js';
-import { drawShoal } from '../render/shoals.js';
-import sand from '../assets/terrain/desert-path.webp';
-import stars from '../assets/terrain/stars-path.webp';
+import { mapObjectUrl } from '../render/mapObjects.js';
 import garden from '../assets/map-select/garden.webp';
 import harbor from '../assets/map-select/harbor.webp';
 import ruins from '../assets/map-select/ruins.webp';
@@ -14,7 +9,7 @@ import { characterImg } from '../render/characters.js';
 
 const artwork = [garden, harbor, ruins, observatory];
 
-const landmarks = ['연잎과 벌집', '모래톱과 밀물', '전갈과 금 간 모래', '운석과 추적 유성'];
+const landmarks = ['연잎과 벌집', '모래톱과 밀물', '전갈과 금 간 모래', '운석과 유성우'];
 
 const objects = [
   [
@@ -30,55 +25,43 @@ const objects = [
     ['sand', '금 간 모래', '밟으면 무너지기 시작해요. 멈추지 말고 건너세요.'],
   ],
   [
-    ['stars', '별길', '빛날 때 밟으면 3초 동안 추적 유성이나 상대 아이템을 한 번 막아요.'],
+    ['stars', '별길', '빛날 때 밟으면 3초 동안 유성이나 상대 아이템을 한 번 막아요.'],
     ['meteor', '운석', '주황 표식에 운석이 떨어지면 잠시 길이 막혀요.'],
-    ['comet', '추적 유성', '세 칸 앞서면 보라색 원을 피하세요. 표적이 맞으면 1.8초 기절해요.'],
+    ['comet', '유성우', '유성우마다 두 발씩은 각자 주변 통로에 떨어져요. 보라색 원이 뜬 칸을 피하세요.'],
   ],
 ];
-const terrainImages = {sand, stars};
 
-export function updateMapPreview(selected, nextTheme) {
+export function updateMapPreview(id) {
   const guide = document.querySelector('[data-map-guide]');
-  const id = selected === -1 ? nextTheme : selected;
   document.querySelectorAll('.map-backdrop img').forEach((image, index) => {
     image.classList.toggle('is-current', index === id);
   });
-  guide.innerHTML = `<h2>${selected === -1 ? '이번 판 · ' : ''}${MAP_NAMES[id]}</h2>
-    <ul>${objects[id].map(([kind, name, tip]) => `<li>
-      <span class="object-image object-${kind}" aria-hidden="true">${terrainImages[kind]
-        ? `<img src="${terrainImages[kind]}" alt="">${kind === 'stars' ? '<i>✦</i>' : ''}`
-        : `<canvas data-object="${kind}" width="96" height="96"></canvas>`}</span>
-      <span><strong>${name}</strong><span class="object-tip">${tip}</span></span>
-    </li>`).join('')}</ul>`;
-  for (const canvas of guide.querySelectorAll('canvas')) {
-    const ctx = canvas.getContext('2d');
-    const kind = canvas.dataset.object;
-    if (kind === 'comet') {
-      drawComet(ctx,{x:0,y:0,landsAt:1,landed:false},0.75,68,() => ({x:45,y:56}));
-    } else if (kind === 'shoal' || kind === 'tide') {
-      ctx.translate(48,48);
-      ctx.rotate(-0.25);
-      ctx.scale(55,75);
-      drawShoal(ctx,kind === 'shoal' ? 0 : 4.2);
-    } else if (kind === 'leaf') {
-      ctx.translate(48,48);
-      ctx.scale(172,172);
-      drawLeaf(ctx,0);
-    } else if (kind === 'scorpion') {
-      drawScorpions(ctx,[{a:{x:0,y:0},b:{x:1,y:0}}],0,96,() => ({x:48,y:48}));
-    } else {
-      const h = {kind, x:0, y:0, phase:kind === 'hive' ? 'ready' : 'active', since:0, until:1,
-        branch:{dx:-1,dy:0}, flights:[]};
-      drawHazards(ctx,[h],0.3,92,() => ({x:48,y:48}));
+  document.querySelectorAll('[data-depart-theme]').forEach(label => {
+    label.setAttribute('aria-hidden', String(Number(label.dataset.departTheme) !== id));
+  });
+  guide.querySelector('h2').textContent = MAP_NAMES[id];
+  for (const slot of guide.querySelectorAll('li')) {
+    for (const entry of slot.children) {
+      entry.setAttribute('aria-hidden', String(Number(entry.dataset.theme) !== id));
     }
+    slot.setAttribute('aria-hidden', String(!slot.querySelector('[aria-hidden="false"]')));
   }
 }
 
-export function departureLabel(selected) {
-  return selected === -1 ? '자동 순환으로 출발' : MAP_NAMES[selected] + '에서 출발';
-}
-
 export function mapScreen(selected, characters) {
+  // 같은 번호의 안내를 한 격자 칸에 겹쳐 두면 가장 긴 설명에 맞춰 줄 높이가 정해집니다.
+  const slotCount = Math.max(...objects.map(entries => entries.length));
+  const slots = Array.from({ length: slotCount }, (_, slot) => {
+    const variants = objects.map((entries, theme) => {
+      if (!entries[slot]) return '';
+      const [kind, name, tip] = entries[slot];
+      return `<div class="map-object" data-theme="${theme}" aria-hidden="${theme !== selected}">
+        <span class="object-image object-${kind}" aria-hidden="true"><img src="${mapObjectUrl(kind)}" alt=""></span>
+        <span><strong>${name}</strong><span class="object-tip">${tip}</span></span>
+      </div>`;
+    });
+    return `<li aria-hidden="${!objects[selected][slot]}">${variants.join('')}</li>`;
+  });
   const cards = MAP_NAMES.map((name, id) => `
     <button class="map-card" data-action="mapTheme:${id}" aria-pressed="${selected === id}" aria-keyshortcuts="${id + 1}">
       <span class="map-scene"><img class="map-art" src="${artwork[id]}" alt="" draggable="false"></span>
@@ -91,16 +74,18 @@ export function mapScreen(selected, characters) {
     <header class="map-header recruit-header">
       <button class="garden-back" data-action="setup">캐릭터 선택 <kbd>Esc</kbd></button>
       <h1 id="map-title">어디로 떠날까요?</h1>
-      <div class="map-party" aria-label="선택한 캐릭터">${characters.map((id, i) =>
-        `<span class="map-friend p${i + 1}"><b>${i + 1}P</b>${characterImg(id, 'map-avatar')}</span>`).join('')}</div>
     </header>
     <div class="map-grid" role="group" aria-label="맵 선택">${cards}</div>
     <footer class="map-footer">
-      <div class="map-briefing">
-        <button class="map-rotate" data-action="mapTheme:-1" aria-pressed="${selected === -1}"><span aria-hidden="true">⟳</span> 매 판 자동 순환 <kbd>5</kbd></button>
-        <section class="map-guide" data-map-guide aria-label="선택한 맵의 오브젝트" aria-live="polite" aria-atomic="true"></section>
+      <section class="map-guide" data-map-guide aria-label="선택한 맵의 오브젝트" aria-live="polite" aria-atomic="true">
+        <h2>${MAP_NAMES[selected]}</h2><ul>${slots.join('')}</ul>
+      </section>
+      <div class="map-launch">
+        <div class="map-party" aria-label="선택한 캐릭터">${characters.map((id, i) =>
+          `<span class="map-friend p${i + 1}"><b>${i + 1}P</b>${characterImg(id, 'map-avatar')}</span>`).join('')}</div>
+        <button class="garden-primary map-depart" data-action="start"><span class="map-depart-text">${MAP_NAMES.map((name, id) =>
+          `<span data-depart-theme="${id}" aria-hidden="${selected !== id}">${name}에서 출발</span>`).join('')}</span> <kbd>Enter</kbd></button>
       </div>
-      <button class="garden-primary map-depart" data-action="start"><span data-depart-label>${departureLabel(selected)}</span> <kbd>Enter</kbd></button>
     </footer>
   </div></main>`;
 }

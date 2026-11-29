@@ -65,6 +65,7 @@ export function stepPlayer(player, world, command, dt, time) {
   for (const dir of command.pressed) player.buffer = { dir, time };
 
   if (player.shoalEntry && tidePhase(time) === 'flood' && player.moveTimer > dt + EPSILON) {
+    const contact = playerRenderPosition(player);
     player.x = player.prevX = player.shoalEntry.x;
     player.y = player.prevY = player.shoalEntry.y;
     player.shoalEntry = player.entry = player.previousEntry = player.buffer = null;
@@ -72,7 +73,7 @@ export function stepPlayer(player, world, command, dt, time) {
     player.stuck = LADDER_TIME;
     player.settled = true;
     player.stats.trapsHit++;
-    world.onWashout?.(player);
+    world.onWashout?.(player, contact);
     return 'held';
   }
   if (player.moveTimer > 0) {

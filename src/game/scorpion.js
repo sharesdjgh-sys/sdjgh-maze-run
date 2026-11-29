@@ -1,3 +1,4 @@
+import { playerRenderPosition } from './player.js';
 import { DIR_LIST } from './dir.js';
 import { canMove, distancesFrom } from './maze.js';
 
@@ -63,6 +64,7 @@ export function updateScorpions(match, dt) {
       const back = early ? p.previousEntry : p.entry;
       const closed = back && match.world.bridges?.get(back.y*match.maze.width+back.x)?.phase === 'fallen';
       const landing = back && !closed ? back : target;
+      const contact = playerRenderPosition(p);
       p.x = p.prevX = landing.x;
       p.y = p.prevY = landing.y;
       p.moveTimer = 0;
@@ -72,7 +74,7 @@ export function updateScorpions(match, dt) {
       p.previousEntry = null;
       p.venom = 3;
       p.stats.trapsHit++;
-      match.events.push({type:'scorpionSting',player:p.index});
+      match.events.push({type:'scorpionSting',player:p.index, contact });
     }
   }
 }

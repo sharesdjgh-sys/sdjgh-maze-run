@@ -43,7 +43,7 @@ import { createOverlay } from './ui/overlay.js';
 import { pauseScreen } from './ui/pause.js';
 import { resultScreen } from './ui/result.js';
 import { GRID_COLUMNS, selectScreen } from './ui/select.js';
-import { mapScreen, departureLabel, updateMapPreview } from './ui/mapSelect.js';
+import { mapScreen, updateMapPreview } from './ui/mapSelect.js';
 import { titleScreen } from './ui/title.js';
 import { createTouchControls } from './ui/touch.js';
 
@@ -81,11 +81,14 @@ const overlay = createOverlay(document.getElementById('overlay'), (action) => {
   runAction(action);
 });
 const input = createInput({ onBlur: () => runAction('pause') });
-const touchControls = createTouchControls({ input, onLayout: renderer.setViewportInsets });
+const cometAlert = document.getElementById('comet-alert');
+const touchControls = createTouchControls({ input, onLayout(insets, touch) {
+  renderer.setViewportInsets(insets, touch);
+  cometAlert.style.setProperty('--controls-top', (insets.top ?? 0) + 'px');
+  cometAlert.style.setProperty('--controls-bottom', (insets.bottom ?? 0) + 'px');
+} });
 let vfx = createVfx();
 const mazeDeck = createMazeDeck(MAZE_POOL);
-let nextTheme = load('next-map-theme', 0);
-if (!Number.isInteger(nextTheme) || nextTheme < 0 || nextTheme >= MAP_NAMES.length) nextTheme = 0;
 const backdrop = createMatch({ difficulty: 'easy', seed: MAZE_POOL.easy[0].seed });
 
 const soundButton = document.getElementById('sound-toggle');
@@ -101,7 +104,7 @@ updateSoundButton();
 // ── 설정·기록 ──
 function loadSettings() {
   const s = { ...DEFAULT_SETTINGS, ...load('settings', {}) };
-  if (!Number.isInteger(s.mapTheme) || s.mapTheme < -1 || s.mapTheme >= MAP_NAMES.length) s.mapTheme = DEFAULT_SETTINGS.mapTheme;
+  if (!Number.isInteger(s.mapTheme) || s.mapTheme < 0 || s.mapTheme >= MAP_NAMES.length) s.mapTheme = DEFAULT_SETTINGS.mapTheme;
   if (!DIFFICULTIES[s.difficulty]) s.difficulty = DEFAULT_SETTINGS.difficulty;
   if (![1, 3].includes(s.bestOf)) s.bestOf = DEFAULT_SETTINGS.bestOf;
   s.fog = Boolean(s.fog);
@@ -188,7 +191,7 @@ function startSeries() {
 function showMaps() {
   settings.characters = app.select.cursors.map((i) => CHARACTERS[i].id);
   overlay.show(mapScreen(settings.mapTheme, settings.characters));
-  updateMapPreview(settings.mapTheme, nextTheme);
+  updateMapPreview(settings.mapTheme);
   setScene('maps');
 }
 
@@ -202,11 +205,15 @@ function stageHazardPractice(match) {
       return {x:x+d.dx, y:y+d.dy};
     });
   } else if (match.comets) {
-    const path = shortestPath(maze,match.starts[0]);
-    if (path.length < 8) return;
-    // 두 친구를 같은 등굣길에 세워 첫 조준과 추월을 바로 연습합니다.
-    match.starts = [path[5],path[1]];
-    match.comets.nextAt = 1;
+    const paths = match.starts.map(start => shortestPath(maze, start));
+    // 학교까지 같은 거리인 서로 다른 두 통로에서 시작합니다.
+    for (let distance = 4; distance < Math.min(paths[0].length, paths[1].length); distance++) {
+      const [a, b] = paths.map(path => path.at(-1 - distance));
+      if (a.x === b.x && a.y === b.y) continue;
+      if ([a, b].some(p => match.hazards.has(p.y * maze.width + p.x))) continue;
+      match.starts = [a, b];
+      break;
+    }
   } else {
     const hazard = match.hazards.values().next().value ?? match.scorpions[0]?.a;
     if (!hazard) return;
@@ -227,11 +234,12 @@ function startMatch() {
     const pick = FIXED_SEED !== null ? { seed: FIXED_SEED, number: null } : mazeDeck.next(settings.difficulty);
     app.match = createMatch({
       difficulty: settings.difficulty,
-      themeId: settings.mapTheme === -1 ? nextTheme : settings.mapTheme,
+      themeId: settings.mapTheme,
       seed: pick.seed,
       mazeNumber: pick.number,
       itemSeed: previewTheme === null ? randomSeed() : 42,
       padSeed: randomSeed(),
+      cometSeed: randomSeed(),
       characters: settings.characters,
       fog: settings.fog,
     });
@@ -253,12 +261,7 @@ function startMatch() {
   if (DEBUG) console.info(`[미로] ${app.match.mazeNumber ?? '-'}번 seed=${app.match.seed} 생성 시도=${app.match.attempts}회`);
   vfx = createVfx();
   app.heartbeatIn = 0;
-  const rotate = settings.mapTheme === -1;
   renderer.setMaze(app.match.maze, app.match.traps, app.match.themeId);
-  if (rotate) {
-    nextTheme = (nextTheme + 1) % MAP_NAMES.length;
-    save('next-map-theme', nextTheme);
-  }
   renderer.setSeries(app.series);
   overlay.hide();
   setScene('game');
@@ -333,8 +336,7 @@ function runAction(action) {
     case 'mapTheme':
       if (app.scene !== 'maps') return;
       settings.mapTheme = Number(a);
-      updateMapPreview(settings.mapTheme, nextTheme);
-      document.querySelector('[data-depart-label]').textContent = departureLabel(settings.mapTheme);
+      updateMapPreview(settings.mapTheme);
       document.querySelectorAll('.map-screen [data-action^="mapTheme:"]').forEach(button => {
         button.setAttribute('aria-pressed', String(button.dataset.action === action));
       });
@@ -491,12 +493,10 @@ function soundFor(event, themeId) {
     case 'pondSlip':
     case 'pondHop': return 'splash';
     case 'hiveWake': return 'buzz';
-    case 'cometWarning': return 'buzz';
-    case 'hazardHit': return event.kind === 'hive' ? 'bump' : 'shatter';
+    case 'hazardHit': return { hive: 'sting', meteor: 'meteorImpact', comet: 'cometImpact' }[event.kind];
     case 'washout': return 'splash';
     case 'starBlock': return 'immune';
-    case 'scorpionSting':
-      return 'slowDown';
+    case 'scorpionSting': return 'sting';
     case 'bridgeFall':
       return 'shatter';
     case 'boxRespawn':
@@ -529,6 +529,20 @@ function processEvents(dt) {
       app.heartbeatIn = 0.9;
     }
   }
+}
+
+// 첫 바닥 표식이 뜨기 전 2초 동안 두 플레이어에게 한 번만 알립니다.
+function updateCometAlert(match) {
+  const remaining = match?.comets?.nextAt - match?.time;
+  const visible = app.scene === 'game' && match?.phase === 'playing' && remaining > 0 && remaining <= 2;
+  if (visible === Boolean(cometAlert.textContent)) return;
+  if (visible) {
+    const rows = match.players.map(p => (p.y + 0.5) / match.maze.height);
+    const nearTop = rows.some(y => y < 0.25);
+    const nearBottom = rows.some(y => y > 0.75);
+    cometAlert.dataset.position = nearTop ? (nearBottom ? 'middle' : 'bottom') : 'top';
+  }
+  cometAlert.innerHTML = visible ? '<span>유성우 주의보 <small>보라색 원을 피하세요</small></span>' : '';
 }
 
 // ── 루프 ──
@@ -583,6 +597,7 @@ startLoop({
     const frameDt = lastFrame === null ? 0 : Math.min(0.1, now - lastFrame);
     lastFrame = now;
     if (app.scene === 'game' || app.scene === 'result') updateVfx(vfx, frameDt);
+    updateCometAlert(app.match);
     touchControls.update(app.match);
     renderer.render(app.scene === 'result' ? null : app.match, app.scene === 'game' ? alpha : 0, now, vfx, frameDt);
     if (DEBUG) updateDebugBox(now * 1000);

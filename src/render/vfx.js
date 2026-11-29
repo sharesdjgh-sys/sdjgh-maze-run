@@ -3,6 +3,7 @@
 
 import { ITEMS, VFX } from '../config.js';
 
+import { startHitReaction } from './hit-reaction.js';
 import { TERRAIN } from '../game/terrain.js';
 
 const SPARKLE = ['#ffd84d', '#fff3a3', '#ffb3c6', '#ffffff'];
@@ -12,7 +13,7 @@ const SMOKE = ['#4a3b5c', '#2b2140', '#6b5b95'];
 const SWIRL = ['#9b8cff', '#6fd3ff', '#ff9bd2'];
 
 export function createVfx() {
-  return { particles: [], bubbles: [] };
+  return { particles: [], bubbles: [], hits: [] };
 }
 
 export function updateVfx(vfx, dt) {
@@ -30,6 +31,11 @@ export function updateVfx(vfx, dt) {
 /** 게임 사건 하나를 연출로 바꿉니다. */
 export function handleVfxEvent(vfx, event, match) {
   const at = (i) => match.players[i];
+  const contact = event.contact ?? at(event.player);
+  const react = () => {
+    const player = at(event.player);
+    vfx.hits[event.player] = startHitReaction(event, player, match.time);
+  };
   switch (event.type) {
     case 'pickup':
       bubble(vfx, event.player, '획득!', 'normal', event.item);
@@ -68,22 +74,28 @@ export function handleVfxEvent(vfx, event, match) {
     case 'hiveWake':
       for (const i of event.players) bubble(vfx, i, '윙윙! 벌이다!', 'warn');
       break;
-    case 'cometWarning':
-      bubble(vfx,event.player,'유성 경보! 보라색 원을 피하세요', 'warn');
+    case 'cometLand':
+      burst(vfx, event.x, event.y, { colors: ['#efd1ff', '#a383ff'], count: 6, speed: 1.7, gravity: 6, shape: 'shard' });
       break;
     case 'hazardHit': {
+      react();
+      const hit = vfx.hits[event.player];
+      burst(vfx, contact.x, contact.y, { colors: [hit.style.color, '#fff2bd'], count: 7,
+        speed: 1.8, size: 0.15, gravity: 6, shape: 'shard' });
       const labels = { hive: '따끔! 벌에 쏘였어!', meteor: '운석이 떨어졌다!', comet: '유성 충돌! 잠깐 기절!' };
       bubble(vfx, event.player, labels[event.kind], 'warn');
       break;
     }
     case 'scorpionSting':
+      react();
       bubble(vfx, event.player, '따끔! 3초간 반속', 'warn');
-      burst(vfx, at(event.player).x, at(event.player).y, { colors: ['#bb72cb','#704786'], count: 8, speed: 2 });
+      burst(vfx, contact.x, contact.y, { colors: ['#bb72cb','#704786'], count: 8, speed: 2 });
       break;
     case 'pondEscape':
       bubble(vfx,event.player,'벌을 따돌렸어!', 'near');
       break;
     case 'pondSlip':
+      react();
       bubble(vfx,event.player,'풍덩! 연잎이 접혔어!', 'warn');
       burst(vfx,at(event.player).x,at(event.player).y,{colors:['#71c4bc','#d8fbf7'],count:14,speed:3,gravity:6});
       break;
@@ -92,16 +104,18 @@ export function handleVfxEvent(vfx, event, match) {
       burst(vfx,at(event.player).x,at(event.player).y,{colors:['#9fd676','#e5f9b0'],count:8,speed:2});
       break;
     case 'washout':
+      react();
       bubble(vfx,event.player,'밀물! 사다리로 돌아왔어!', 'warn');
-      burst(vfx,at(event.player).x,at(event.player).y,{colors:['#faf3cd','#7ee0de'],count:16,speed:3});
+      burst(vfx,contact.x,contact.y,{colors:['#faf3cd','#7ee0de'],count:16,speed:3});
       break;
     case 'starBlock':
       bubble(vfx,event.player,'별빛 방어!', 'near');
       burst(vfx,at(event.player).x,at(event.player).y,{colors:SPARKLE,count:14,speed:3});
       break;
     case 'bridgeFall':
+      react();
       bubble(vfx, event.player, '무너졌다!', 'warn');
-      burst(vfx, at(event.player).x, at(event.player).y, { colors: ['#c78845','#efc589'], count: 14, speed: 3 });
+      burst(vfx, contact.x, contact.y, { colors: ['#c78845','#efc589'], count: 14, speed: 3 });
       break;
     case 'boxRespawn':
       burst(vfx, event.x, event.y, { colors: SPARKLE, count: 6, speed: 1.5 });

@@ -1,3 +1,4 @@
+import { drawMapObject } from './mapObjects.js';
 import { tidePhase } from '../game/tides.js';
 
 // One tile is one drawing unit. The two short ladders sit on the permanent quays.
@@ -34,36 +35,16 @@ export function drawShoal(ctx, time) {
   }
   const flood = phase === 'flood';
   if (!flood) {
-    const half = phase === 'foam' ? 0.14 : 0.23;
-    ctx.beginPath();
-    ctx.moveTo(-0.72,-half);
-    ctx.bezierCurveTo(-0.40,-half-0.17,0.12,0.08-half,0.72,-half-0.02);
-    ctx.lineTo(0.72,half);
-    ctx.bezierCurveTo(0.26,half-0.08,-0.26,half+0.16,-0.72,half);
-    ctx.closePath();
-    ctx.fillStyle = '#eac997';
-    ctx.fill();
-    ctx.strokeStyle = '#fff0cb';
-    ctx.lineWidth = 0.025;
-    ctx.stroke();
-    ctx.fillStyle = '#b58c64';
-    for (const [x,y] of [[-0.34,-0.03],[-0.19,0.055],[0.18,-0.025],[0.32,0.05]]) {
-      ctx.beginPath();
-      ctx.ellipse(x,y,0.035,0.018,-0.35,0,Math.PI*2);
-      ctx.fill();
-    }
+    const height = phase === 'foam' ? 0.30 : 0.58;
+    drawMapObject(ctx,'shoal',0,0,1.55,height);
   }
   if (phase !== 'sand') {
-    const wave = (time*1.7)%1;
-    for (const side of [-1,1]) {
-      const y = side*(flood ? 0.27-wave*0.32 : 0.34-wave*0.23);
-      ctx.beginPath();
-      ctx.moveTo(-0.70,y);
-      for (let x=-0.70;x<0.65;x+=0.28) ctx.quadraticCurveTo(x+0.13,y-side*0.12,x+0.28,y);
-      ctx.strokeStyle = '#effff7';
-      ctx.lineWidth = phase === 'foam' ? 0.065 : 0.04;
-      ctx.stroke();
-    }
+    const drift = Math.sin(time*7)*0.055;
+    drawMapObject(ctx,'tide',0,(flood ? -0.09 : -0.24)+drift,1.62,flood ? 0.51 : 0.25);
+    ctx.save();
+    ctx.scale(-1,-1);
+    drawMapObject(ctx,'tide',0,(flood ? -0.20 : -0.29)-drift,1.50,flood ? 0.32 : 0.18);
+    ctx.restore();
   }
   for (const side of [-1,1]) {
     ctx.save();

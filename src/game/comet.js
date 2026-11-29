@@ -1,58 +1,95 @@
-import { DIRS } from './dir.js';
-import { canMove } from './maze.js';
+import { distancesFrom } from './maze.js';
 import { playerRenderPosition } from './player.js';
 
-export const COMET_WARNING = 0.85;
-const LEAD = 3;
-const COOLDOWN = 8;
-const STUN = 1.8;
+export const COMET_WARNING = 1.2;
 export const COMET_FLASH = 0.45;
+const STUN = 1.8;
 
-export function createCometShower() {
-  return {nextAt:3, strike:null};
+export function createCometShower(maze, { hazards, starts, homes, boxes }, rng) {
+  const reserved = new Set([...starts, ...homes, ...boxes].map(p => p.y * maze.width + p.x));
+  const cells = [];
+  maze.distToTreasure.forEach((distance, i) => {
+    if (distance > 0 && !reserved.has(i) && !hazards.has(i)) cells.push(i);
+  });
+  return { cells, rng, nextAt: 15, strikes: [] };
 }
 
-// 예고할 때의 진행 방향만 봅니다. 갈림길에서 어느 쪽으로 갈지는 예측하지 않습니다.
-function aim(maze, runner) {
-  let {x,y} = runner;
-  if (runner.moveTimer > 0) {
-    const dir = DIRS[runner.facing];
-    const steps = Math.round((COMET_WARNING - runner.moveTimer) / runner.moveDuration);
-    for (let i=0; i<steps && canMove(maze,x,y,dir.name); i++) {
-      x += dir.dx;
-      y += dir.dy;
-    }
-  }
-  return {x,y};
+function scheduleShower({ comets, time }) {
+  const plans = [{ nearPlayer: 0 }, { nearPlayer: 1 }, { nearPlayer: 0 }, { nearPlayer: 1 }, { nearSchool: true }];
+  const count = 7 + comets.rng.int(4);
+  while (plans.length < count) plans.push({});
+  let warningAt = time;
+  comets.strikes = comets.rng.shuffle(plans).map(plan => {
+    const strike = { ...plan, x: null, y: null, landsAt: warningAt + COMET_WARNING, landed: false };
+    warningAt += 0.32 + comets.rng.next() * 0.20;
+    return strike;
+  });
+  comets.nextAt = comets.strikes.at(-1).landsAt + COMET_FLASH + 16 + comets.rng.next() * 6;
 }
 
-export function updateComets(match, remainingGap) {
-  const shower = match.comets;
-  const {time,players} = match;
-  const strike = shower.strike;
-  if (strike) {
-    if (!strike.landed && time + 1e-9 >= strike.landsAt) {
-      strike.landed = true;
-      const target = players[strike.target];
-      const pos = playerRenderPosition(target);
-      if (!target.finished && Math.round(pos.x) === strike.x && Math.round(pos.y) === strike.y) {
-        if (target.shieldUntil > time) {
-          target.shieldUntil = 0;
-          match.events.push({type:'starBlock',player:target.index});
-        } else {
-          target.stuck = Math.max(target.stuck, STUN);
-          target.stats.trapsHit++;
-          match.events.push({type:'hazardHit',kind:'comet',player:target.index});
-        }
-      }
-    }
-    if (time >= strike.landsAt + COMET_FLASH) shower.strike = null;
+function placeWarning({ maze, players, comets }, strike) {
+  const width = maze.width;
+  const positions = players.map(player => {
+    const pos = playerRenderPosition(player);
+    return { x: Math.round(pos.x), y: Math.round(pos.y) };
+  });
+  const marked = comets.strikes.filter(s => s.x !== null);
+  const occupied = new Set([...positions, ...marked].map(p => p.y * width + p.x));
+  const open = comets.cells.filter(i => !occupied.has(i));
+  if (!open.length) {
+    strike.landed = true;
     return;
   }
-  if (time < shower.nextAt || Math.abs(remainingGap) < LEAD) return;
-  const leader = players[remainingGap < 0 ? 0 : 1];
-  if (leader.finished || leader.stuck > 0 || leader.effects.freeze > 0) return;
-  shower.strike = {...aim(match.maze,leader), target:leader.index, landsAt:time+COMET_WARNING, landed:false};
-  shower.nextAt = time + COOLDOWN;
-  match.events.push({type:'cometWarning',player:leader.index});
+
+  let candidates = open;
+  if (strike.nearPlayer !== undefined) {
+    const distances = distancesFrom(maze, positions[strike.nearPlayer]);
+    const reachable = open.filter(i => distances[i] > 0);
+    if (reachable.length) {
+      const closest = reachable.reduce((best, i) => Math.min(best, distances[i]), Infinity);
+      candidates = reachable.filter(i => distances[i] <= Math.max(3, closest));
+    }
+  } else if (strike.nearSchool) {
+    const nearSchool = open.filter(i => maze.distToTreasure[i] <= 4);
+    if (nearSchool.length) candidates = nearSchool;
+  }
+  const spaced = candidates.filter(i => marked.every(p =>
+    Math.abs(i % width - p.x) + Math.abs(Math.floor(i / width) - p.y) >= 3));
+  const index = comets.rng.pick(spaced.length ? spaced : candidates);
+  strike.x = index % width;
+  strike.y = Math.floor(index / width);
+}
+
+function landComet(match, strike) {
+  strike.landed = true;
+  match.events.push({ type: 'cometLand', x: strike.x, y: strike.y });
+  for (const player of match.players) {
+    const pos = playerRenderPosition(player);
+    if (player.finished || Math.round(pos.x) !== strike.x || Math.round(pos.y) !== strike.y) continue;
+    if (player.shieldUntil > match.time) {
+      player.shieldUntil = 0;
+      match.events.push({ type: 'starBlock', player: player.index });
+    } else {
+      player.stuck = Math.max(player.stuck, STUN);
+      player.stats.trapsHit++;
+      match.events.push({ type: 'hazardHit', kind: 'comet', player: player.index });
+    }
+  }
+}
+
+export function updateComets(match) {
+  const { comets, time } = match;
+  if (!comets.strikes.length) {
+    if (time < comets.nextAt || !comets.cells.length) return;
+    scheduleShower(match);
+  }
+  for (const strike of comets.strikes) {
+    if (strike.landed || time + 1e-9 < strike.landsAt - COMET_WARNING) continue;
+    if (strike.x === null) placeWarning(match, strike);
+    if (time + 1e-9 >= strike.landsAt) {
+      if (strike.x !== null) landComet(match, strike);
+      else strike.landed = true;
+    }
+  }
+  if (time >= comets.strikes.at(-1).landsAt + COMET_FLASH) comets.strikes = [];
 }
