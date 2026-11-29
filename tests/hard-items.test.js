@@ -6,12 +6,19 @@ import { canMove, cellIndex } from '../src/game/maze.js';
 import { DIRS } from '../src/game/dir.js';
 import { walkTicks, corridorMatch, run, hold } from './helpers.js';
 
-describe('어려움 전용 아이템', () => {
+describe('나침반과 희귀 유령 망토', () => {
   it.each(['easy', 'normal', 'hard'])('%s의 상자에 난이도별 아이템만 나온다', difficulty => {
     const rng = createRng(82);
     const found = new Set(Array.from({length: 5000}, () => rollItem(rng, {difficulty})));
     expect(found.has('compass')).toBe(difficulty === 'hard');
-    expect(found.has('ghost')).toBe(difficulty === 'hard');
+    expect(found.has('ghost')).toBe(true);
+    for (const fog of [false, true]) {
+      for (const behind of [false, true]) {
+        const options = { difficulty, fog, behind };
+        const rolls = Array.from({ length: 1000 }, (_, i) => rollItem({ next: () => (i + 0.5) / 1000 }, options));
+        expect(rolls.filter(item => item === 'ghost')).toHaveLength(30);
+      }
+    }
   });
   it('등교 전후에 현재 목표로 가는 실제 통로를 안내한다', () => {
     const m = createMatch({difficulty: 'hard', seed: 42});
@@ -34,6 +41,7 @@ describe('어려움 전용 아이템', () => {
     expect(p.effects.ghost).toBeGreaterThan(0);
     run(m,30,[hold('down')]);
     expect(p.y).toBe(1);
+    expect(p.hopping).toBe(true);
     expect(p.effects.ghost).toBe(0);
   });
   it('망토로 바깥벽을 넘지 못하고, 사용하지 않으면 만료된다', () => {
@@ -48,6 +56,13 @@ describe('어려움 전용 아이템', () => {
     m.difficulty = difficulty; m.rng = {next: () => 0};
     run(m,walkTicks(1) + 1,[hold('right')]);
     expect(m.players[0].bag[0]).toBe(difficulty === 'hard' ? 'compass' : 'speedUp');
+  });
+  it.each([0, 1, 2, 3])('맵 %i에서 희귀 추첨 결과가 실제 상자와 가방에 반영된다', themeId => {
+    const m = corridorMatch({themeId, boxes:[[1,0]]});
+    m.rng = { next: () => 0.97 };
+    run(m, walkTicks(1) + 1, [hold('right')]);
+    expect(m.players[0].bag[0]).toBe('ghost');
+    expect(m.boxes[0].active).toBe(false);
   });
   it('망토로 벽 너머 집에 도착해도 정상적으로 승리한다', () => {
     const m = corridorMatch(); const p = m.players[0];

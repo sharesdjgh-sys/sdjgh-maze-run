@@ -38,7 +38,7 @@ export function handleVfxEvent(vfx, event, match) {
   };
   switch (event.type) {
     case 'pickup':
-      bubble(vfx, event.player, '획득!', 'normal', event.item);
+      bubble(vfx, event.player, event.item === 'ghost' ? '희귀! 유령 망토' : '획득!', 'normal', event.item);
       burst(vfx, event.x, event.y, { colors: SPARKLE, count: 12, speed: 3 });
       break;
     case 'bagFull':

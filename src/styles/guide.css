@@ -115,6 +115,17 @@ body:has(.garden-guide) #sound-toggle { display: none; }
 .guide-item-heading span { padding: 2px 5px; border-radius: 4px; background: #e1e7c6; color: #758158; font-size: 9px; }
 .guide-item.is-attack .guide-item-heading span { background: #eddfb9; color: #948454; }
 .guide-item p { margin: 6px 0 0; color: #596f50; font-size: 14px; line-height: 1.55; }
+.guide-items:not(.guide-traps) { grid-auto-rows: 1fr; }
+.guide-special {
+  border-color: #c7a469;
+  background: radial-gradient(ellipse at 0% 80%, #71568a, transparent 56%),
+    linear-gradient(115deg, #50395f, #352a47);
+  box-shadow: inset 0 0 0 2px #e6c48920;
+}
+.guide-special .guide-item-icon { filter: drop-shadow(0 0 5px #dbc2ff80); }
+.guide-special strong { color: #fff1c8; }
+.guide-special p { color: #f1e6f7; }
+.guide-special .guide-item-heading span { background: #f0d393; color: #463322; }
 .guide-traps .guide-item { min-height: 104px; align-items: flex-start; }
 .guide-traps .guide-item-icon { margin-top: 8px; }
 .guide-fog-note { display: flex; align-items: center; gap: 7px; margin: 12px 0 0; color: #778461; font-size: 11px; line-height: 1.6; }

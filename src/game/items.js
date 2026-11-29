@@ -3,6 +3,7 @@
 import { ITEMS, ITEM_RULES } from '../config.js';
 
 export const ITEM_KEYS = Object.keys(ITEMS);
+const weightedKeys = ITEM_KEYS.filter(key => ITEMS[key].weight > 0);
 
 export function createBag() {
   return Array(ITEM_RULES.bagSize).fill(null);
@@ -27,16 +28,20 @@ export function takeFromBag(bag, slot) {
  * 안개를 끈 판(fog: false)에서는 손전등·먹구름처럼 안개 모드 전용 아이템이 나오지 않습니다.
  */
 export function rollItem(rng, { behind = false, fog = true, difficulty = 'easy' } = {}) {
+  const roll = rng.next();
+  const regularShare = 1 - ITEMS.ghost.dropChance;
+  if (roll >= regularShare) return 'ghost';
+
   const boost = behind ? ITEM_RULES.catchUp.attackBoost : 1;
-  const weights = ITEM_KEYS.map((key) => {
+  const weights = weightedKeys.map((key) => {
     if (ITEMS[key].hardOnly && difficulty !== 'hard') return 0;
     if (ITEMS[key].fogOnly && !fog) return 0;
     return ITEMS[key].weight * (ITEMS[key].target === 'enemy' ? boost : 1);
   });
-  let r = rng.next() * weights.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < ITEM_KEYS.length; i++) {
+  let r = (roll / regularShare) * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < weightedKeys.length; i++) {
     r -= weights[i];
-    if (r < 0) return ITEM_KEYS[i];
+    if (r < 0) return weightedKeys[i];
   }
-  return ITEM_KEYS[ITEM_KEYS.length - 1];
+  return weightedKeys[weights.findLastIndex(weight => weight > 0)];
 }

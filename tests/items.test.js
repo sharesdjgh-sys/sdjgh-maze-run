@@ -26,15 +26,21 @@ describe('가방', () => {
   });
 
   it('상자에서 나오는 아이템 비율이 설정과 비슷하고, 뒤처지면 공격 아이템이 더 나온다', () => {
-    const rng = createRng(9);
     const count = (behind) => {
       const tally = Object.fromEntries(ITEM_KEYS.map((k) => [k, 0]));
-      for (let i = 0; i < 20000; i++) tally[rollItem(rng, { behind, difficulty: 'hard' })] += 1;
+      for (let i = 0; i < 20000; i++) {
+        const rng = { next: () => (i + 0.5) / 20000 };
+        tally[rollItem(rng, { behind, difficulty: 'hard' })] += 1;
+      }
       return tally;
     };
     const normal = count(false);
-    const totalWeight = ITEM_KEYS.reduce((sum, k) => sum + ITEMS[k].weight, 0);
-    for (const k of ITEM_KEYS) expect(normal[k] / 20000).toBeCloseTo(ITEMS[k].weight / totalWeight, 1);
+    const weighted = ITEM_KEYS.filter(k => ITEMS[k].weight > 0);
+    const totalWeight = weighted.reduce((sum, k) => sum + ITEMS[k].weight, 0);
+    for (const k of weighted) {
+      const expected = (1 - ITEMS.ghost.dropChance) * ITEMS[k].weight / totalWeight;
+      expect(normal[k] / 20000).toBeCloseTo(expected, 2);
+    }
     expect(count(true).speedUp).toBeLessThan(normal.speedUp * 0.85);
   });
 });

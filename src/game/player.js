@@ -135,7 +135,10 @@ export function stepPlayer(player, world, command, dt, time) {
         player.stats.trapsHit++;
         return 'held';
       }
-    } else if (!wading && !canMove(maze, player.x, player.y, dir)) player.effects.ghost = 0;
+    } else if (!wading && !canMove(maze, player.x, player.y, dir)) {
+      player.effects.ghost = 0;
+      player.hopping = true;
+    }
     const terrain = world.terrain ?? TERRAIN[0];
     const nextX = player.x + DIRS[dir].dx;
     const nextY = player.y + DIRS[dir].dy;

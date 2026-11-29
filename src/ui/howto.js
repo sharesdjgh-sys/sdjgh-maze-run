@@ -30,9 +30,13 @@ export function howtoScreen({ characters = DEFAULT_SETTINGS.characters } = {}) {
       </div>
     </article>`;
   }).join('');
-  const items = Object.entries(ITEMS).map(([id, item]) =>
-    `<li class="guide-item${item.target === 'enemy' ? ' is-attack' : ''}">${iconImg(id, 'guide-item-icon')}<div><div class="guide-item-heading"><strong>${item.name}</strong><span>${item.target === 'self' ? '나에게' : '상대에게'}</span></div><p>${itemSummary(id, item)}</p></div></li>`
-  ).join('');
+  const { ghost, ...regularItems } = ITEMS;
+  const items = Object.entries({ ghost, ...regularItems }).map(([id, item]) => {
+    const special = id === 'ghost';
+    const style = special ? ' guide-special' : item.target === 'enemy' ? ' is-attack' : '';
+    const label = special ? `특수 · 획득률 ${item.dropChance * 100}%` : item.target === 'self' ? '나에게' : '상대에게';
+    return `<li class="guide-item${style}">${iconImg(id, 'guide-item-icon')}<div><div class="guide-item-heading"><strong>${item.name}</strong><span>${label}</span></div><p>${itemSummary(id, item)}</p></div></li>`;
+  }).join('');
   const traps = TERRAIN.map((terrain, id) =>
     `<li class="guide-item guide-trap"><span aria-hidden="true">${terrain.mark}</span><div><strong>${MAP_NAMES[id]}</strong><p>${terrain.feature} ${terrain.hint}</p></div></li>`
   ).join('');
