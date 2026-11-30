@@ -49,7 +49,7 @@ export default defineConfig(({ mode }) => {
               ],
             },
             workbox: {
-              globPatterns: ['**/*.{js,css,html,svg,woff2,webp}'],
+              globPatterns: ['**/*.{js,css,html,svg,woff2,webp,wav,mp3}'],
               maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
             },
           }),

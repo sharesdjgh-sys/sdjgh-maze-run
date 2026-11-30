@@ -1,0 +1,10 @@
+StudyCrew × MazeRun game sound effects
+
+Edited samples from Kenney, licensed under Creative Commons Zero 1.0 Universal.
+Interface Sounds — https://kenney.nl/assets/interface-sounds
+RPG Audio — https://kenney.nl/assets/rpg-audio
+CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+
+Start and victory accents include excerpts from an instrumental clip generated
+for this game with Google's Lyria 3 Clip. The school chimes, water droplets,
+wing buzz and heartbeat were synthesized and mixed for this game.

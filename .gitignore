@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-offline/
 .vercel/
+.env.local
 *.log
 .DS_Store
 .playwright-mcp/

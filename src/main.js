@@ -147,7 +147,14 @@ function addToRecord(match) {
 
 // ── 화면 전환 ──
 function setScene(scene) {
-  if (scene !== 'game') audio.stopMusic();
+  if (['title', 'howto', 'setup', 'maps'].includes(scene)) {
+    audio.setMusic('title');
+  } else if (scene === 'game' && app.match.phase === 'playing') {
+    audio.setMusic(app.match.themeId, app.match.time);
+  } else {
+    audio.setMusic(null);
+    if (scene === 'game') audio.prepareMusic(app.match.themeId);
+  }
   input.reset();
   app.scene = scene;
   touchControls.setScene(scene);
@@ -491,15 +498,15 @@ function soundFor(event, themeId) {
       if (themeId === 3) return 'speedUp';
       return event.trap;
     case 'pondEscape':
-    case 'pondSlip':
-    case 'pondHop': return 'splash';
+    case 'pondSlip': return 'splash';
+    case 'pondHop': return 'pondHop';
     case 'hiveWake': return 'buzz';
     case 'hazardHit': return { hive: 'sting', meteor: 'meteorImpact', comet: 'cometImpact' }[event.kind];
     case 'washout': return 'splash';
     case 'starBlock': return 'immune';
     case 'scorpionSting': return 'sting';
     case 'bridgeFall':
-      return 'shatter';
+      return 'bridgeFall';
     case 'boxRespawn':
       return 'respawn';
     case 'near':
@@ -514,6 +521,7 @@ function soundFor(event, themeId) {
 function processEvents(dt) {
   const { match } = app;
   for (const event of match.events.splice(0)) {
+    if (event.type === 'go') audio.setMusic(match.themeId);
     handleVfxEvent(vfx, event, match);
     const sound = soundFor(event, match.themeId);
     if (sound) audio.play(sound);
@@ -571,7 +579,6 @@ function update(dt) {
     }),
   );
   updateMatch(app.match, dt, commands);
-  if (app.match.phase === 'playing') audio.updateMusic(app.match.themeId, app.match.time);
   processEvents(dt);
   if (app.match.phase === 'result') finishMatch();
 }

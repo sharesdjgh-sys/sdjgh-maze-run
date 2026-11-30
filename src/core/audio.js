@@ -1,139 +1,134 @@
-// 효과음: 음원 파일 없이 Web Audio로 코드에서 직접 만듭니다. (저작권 걱정 없음)
-// 브라우저 정책상 첫 키 입력이나 클릭이 있어야 소리가 켜집니다.
-
+import foleyUrl from '../assets/sfx/game-foley.wav?url';
+import cues from '../assets/sfx/cues.json';
 import { createMapMusic } from './mapMusic.js';
 
 const VOLUME = 0.5;
+const variants = { click: 3, bump: 3 };
+const retriggerDelay = { bump: 0.12, heartbeat: 0.45, respawn: 0.15 };
+
+async function fetchBank() {
+  const response = await fetch(foleyUrl);
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  return response.arrayBuffer();
+}
 
 export function createAudio({ muted = false } = {}) {
   let ctx = null;
   let master = null;
+  let effects = null;
   let music = null;
+  let soundtrack = null;
+  let trackSince = 0;
+  let bank = null;
+  let loading = null;
+  // 첫 버튼을 누르기 전에 다운로드하고, 첫 입력 때 오디오 컨텍스트에서 디코딩합니다.
+  let preload = muted ? null : fetchBank().catch(() => null);
+  let retryAfter = 0;
   let isMuted = muted;
+  let muteVersion = 0;
+  const lastPlayed = new Map();
+  const nextVariant = new Map();
+
+  function loadBank() {
+    if (bank || loading || performance.now() < retryAfter) return;
+    loading = Promise.resolve(preload)
+      .then(bytes => bytes ?? fetchBank())
+      .then(bytes => ctx.decodeAudioData(bytes))
+      .then(decoded => { bank = decoded; })
+      .catch(error => {
+        retryAfter = performance.now() + 5000;
+        console.warn('효과음 파일을 불러오지 못했습니다.', error);
+      })
+      .finally(() => { loading = null; });
+    preload = null;
+  }
+
+  function syncMusic() {
+    if (isMuted || document.hidden || soundtrack === null) return;
+    const offset = soundtrack === 'title' ? 0 : Math.max(0, (performance.now() - trackSince) / 1000);
+    music?.play(soundtrack, offset);
+  }
 
   function ensure() {
     if (!ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return null;
+      if (!AudioCtx) return;
       ctx = new AudioCtx();
       master = ctx.createGain();
       master.gain.value = isMuted ? 0 : VOLUME;
       master.connect(ctx.destination);
+      // 두 플레이어의 충돌과 아이템 소리가 동시에 나도 큰 피크만 부드럽게 누릅니다.
+      effects = ctx.createDynamicsCompressor();
+      effects.threshold.value = -8;
+      effects.ratio.value = 4;
+      effects.knee.value = 6;
+      effects.attack.value = 0.004;
+      effects.release.value = 0.12;
+      effects.connect(master);
       music = createMapMusic(ctx, master);
     }
-    if (ctx.state === 'suspended') ctx.resume();
-    return ctx;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (!isMuted) loadBank();
+    syncMusic();
   }
   window.addEventListener('keydown', ensure);
   window.addEventListener('pointerdown', ensure);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) music?.stop();
+    else syncMusic();
+  });
 
-  function tone({ freq, to = freq, time = 0.12, type = 'sine', gain = 0.25, delay = 0 }) {
-    const c = ensure();
-    if (!c || isMuted) return;
-    const t0 = c.currentTime + delay;
-    const osc = c.createOscillator();
-    const env = c.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, t0);
-    if (to !== freq) osc.frequency.exponentialRampToValueAtTime(to, t0 + time);
-    env.gain.setValueAtTime(0.0001, t0);
-    env.gain.exponentialRampToValueAtTime(gain, t0 + 0.012);
-    env.gain.exponentialRampToValueAtTime(0.0001, t0 + time);
-    osc.connect(env).connect(master);
-    osc.start(t0);
-    osc.stop(t0 + time + 0.03);
+  function trigger(name) {
+    const now = ctx.currentTime;
+    if (now - (lastPlayed.get(name) ?? -Infinity) < (retriggerDelay[name] ?? 0)) return;
+    const variant = nextVariant.get(name) ?? 0;
+    const key = variants[name] ? name + variant : name;
+    const cue = cues[key];
+    if (!cue) return;
+    if (variants[name]) nextVariant.set(name, (variant + 1) % variants[name]);
+    lastPlayed.set(name, now);
+    if (name === 'school') music.duck();
+    const source = ctx.createBufferSource();
+    source.buffer = bank;
+    source.connect(effects);
+    source.start(now, cue[0], cue[1]);
   }
-
-  function noise({ time = 0.2, gain = 0.2, freq = 1200, to = freq, type = 'bandpass', delay = 0 }) {
-    const c = ensure();
-    if (!c || isMuted) return;
-    const t0 = c.currentTime + delay;
-    const buffer = c.createBuffer(1, Math.ceil(c.sampleRate * time), c.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    const src = c.createBufferSource();
-    src.buffer = buffer;
-    const filter = c.createBiquadFilter();
-    filter.type = type;
-    filter.frequency.setValueAtTime(freq, t0);
-    if (to !== freq) filter.frequency.exponentialRampToValueAtTime(to, t0 + time);
-    const env = c.createGain();
-    env.gain.setValueAtTime(gain, t0);
-    env.gain.exponentialRampToValueAtTime(0.0001, t0 + time);
-    src.connect(filter).connect(env).connect(master);
-    src.start(t0);
-  }
-
-  const notes = (freqs, { gap = 0.1, ...opts }) => freqs.forEach((freq, i) => tone({ freq, delay: i * gap, ...opts }));
-
-  const SOUNDS = {
-    click: () => tone({ freq: 660, time: 0.06, type: 'triangle', gain: 0.15 }),
-    ready: () => notes([523, 659, 784], { gap: 0.065, time: 0.15, type: 'triangle', gain: 0.16 }),
-    countdown: () => tone({ freq: 523, time: 0.16, type: 'square', gain: 0.12 }),
-    go: () => notes([784, 1047], { gap: 0.06, time: 0.3, type: 'square', gain: 0.12 }),
-    bump: () => tone({ freq: 150, to: 90, time: 0.08, type: 'triangle', gain: 0.2 }),
-    meteorImpact: () => {
-      tone({ freq: 185, to: 62, time: 0.23, type: 'triangle', gain: 0.38 });
-      noise({ freq: 1700, to: 290, time: 0.17, gain: 0.23 });
-    },
-    cometImpact: () => {
-      tone({ freq: 210, to: 76, time: 0.22, gain: 0.32 });
-      tone({ freq: 950, to: 380, time: 0.27, type: 'triangle', gain: 0.16 });
-    },
-    sting: () => tone({ freq: 890, to: 205, time: 0.13, type: 'triangle', gain: 0.23 }),
-    pickup: () => notes([660, 990], { gap: 0.07, time: 0.12, type: 'triangle', gain: 0.22 }),
-    school: () => notes([659, 523, 587, 392], { gap: 0.16, time: 0.3, type: 'triangle', gain: 0.2 }), // 딩동댕동 학교 종
-    bagFull: () => tone({ freq: 190, time: 0.2, type: 'sawtooth', gain: 0.1 }),
-    shoot: () => noise({ time: 0.3, freq: 500, to: 3200, gain: 0.14 }),
-    compass: () => notes([880, 1175, 1568], { gap: 0.08, time: 0.2, type: 'triangle', gain: 0.14 }),
-    ghost: () => tone({ freq: 320, to: 960, time: 0.45, type: 'sine', gain: 0.16 }),
-    speedUp: () => tone({ freq: 380, to: 1300, time: 0.3, type: 'sawtooth', gain: 0.1 }),
-    flashlight: () => notes([880, 1320, 1760], { gap: 0.06, time: 0.18, type: 'triangle', gain: 0.14 }),
-    slowDown: () => tone({ freq: 520, to: 110, time: 0.55, type: 'triangle', gain: 0.25 }),
-    freeze: () => notes([1568, 2093, 2637], { gap: 0.05, time: 0.28, gain: 0.13 }),
-    shatter: () => noise({ time: 0.25, freq: 3500, type: 'highpass', gain: 0.18 }),
-    reverse: () => notes([450, 300, 450, 300], { gap: 0.08, time: 0.09, type: 'square', gain: 0.09 }),
-    dark: () => tone({ freq: 170, to: 55, time: 0.65, type: 'sawtooth', gain: 0.16 }),
-    immune: () => tone({ freq: 280, to: 640, time: 0.16, type: 'square', gain: 0.1 }),
-    web: () => noise({ time: 0.28, freq: 380, type: 'lowpass', gain: 0.3 }),
-    buzz: () => {
-      tone({ freq: 155, to: 235, time: 0.23, type: 'sawtooth', gain: 0.065 });
-      tone({ freq: 185, to: 300, time: 0.26, type: 'sawtooth', gain: 0.07, delay: 0.22 });
-    },
-    splash: () => noise({ time: 0.16, freq: 1200, to: 420, gain: 0.12 }),
-    ice: () => noise({ time: 0.4, freq: 2600, to: 700, gain: 0.12 }),
-    respawn: () => tone({ freq: 880, time: 0.06, gain: 0.05 }),
-    heartbeat: () => {
-      tone({ freq: 72, time: 0.12, gain: 0.5 });
-      tone({ freq: 62, time: 0.14, gain: 0.4, delay: 0.18 });
-    },
-    // 짧은 팡파르와 마지막 화음으로 도착의 순간을 강조합니다.
-    win: () => {
-      const melody = [523, 523, 523, 659, 784, 1047];
-      const delays = [0, 0.14, 0.28, 0.5, 0.68, 0.87];
-      melody.forEach((freq, i) => tone({ freq, delay: delays[i], time: i === 5 ? 0.6 : 0.17, type: 'triangle', gain: 0.21 }));
-      [262, 330, 392].forEach(freq => tone({ freq, delay: 0.87, time: 0.65, type: 'triangle', gain: 0.08 }));
-    },
-    draw: () => notes([523, 523], { gap: 0.2, time: 0.25, type: 'triangle', gain: 0.2 }),
-  };
 
   return {
     play(name) {
-      if (name === 'school') music?.duck();
-      SOUNDS[name]?.();
+      if (isMuted) return;
+      ensure();
+      if (bank && ctx.state === 'running') {
+        trigger(name);
+      } else if (ctx && (loading || bank)) {
+        // 느린 다운로드나 음소거 전의 효과음이 한꺼번에 뒤늦게 울리지 않도록 합니다.
+        const requested = performance.now();
+        const version = muteVersion;
+        const maxDelay = name === 'click' ? 1000 : 250;
+        Promise.all([loading, ctx.state === 'running' ? null : ctx.resume()]).then(() => {
+          if (bank && ctx.state === 'running' && version === muteVersion && performance.now() - requested < maxDelay) trigger(name);
+        }).catch(() => {});
+      }
     },
-    updateMusic(themeId, elapsed) {
-      if (!isMuted) music?.update(themeId, elapsed);
+    setMusic(id, elapsed = 0) {
+      if (soundtrack === id) return;
+      soundtrack = id;
+      trackSince = performance.now() - elapsed * 1000;
+      if (id === null) music?.stop();
+      else if (id === 'title' && !ctx && !isMuted) ensure();
+      else syncMusic();
     },
-    stopMusic() {
-      music?.stop();
+    prepareMusic(themeId) {
+      if (!isMuted) music?.prepare(themeId);
     },
     get muted() {
       return isMuted;
     },
     toggleMute() {
       isMuted = !isMuted;
+      muteVersion++;
       if (isMuted) music?.stop();
+      else ensure();
       if (master) master.gain.value = isMuted ? 0 : VOLUME;
       return isMuted;
     },

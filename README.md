@@ -90,6 +90,7 @@ npm run build:offline
 
 ## 사용한 자료
 
+- 배경음악은 이 게임을 위해 Google Lyria 3.5로 생성한 다섯 곡입니다. 첫 화면·캐릭터 선택·맵 선택에서는 같은 타이틀곡이 이어지고, 경기에서는 카운트다운이 끝나면 해당 맵의 곡이 재생됩니다. 반복 구간을 편집한 스테레오 MP3가 게임과 오프라인판에 포함되어 있습니다.
 - 글꼴: [주아(Jua)](https://fonts.google.com/specimen/Jua), SIL Open Font License 1.1 (`@fontsource/jua`)
 - 캐릭터 그림: `ref/character-originals`의 원본 16종 → `npm run characters`로 게임용 WebP로 변환
 - 책가방·집·상자·아이템·함정 아이콘: [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji) 3D, MIT 라이선스 (`licenses/fluentui-emoji.txt`, `npm run icons`로 다시 받기)
