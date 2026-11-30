@@ -1,11 +1,14 @@
 // 효과음: 음원 파일 없이 Web Audio로 코드에서 직접 만듭니다. (저작권 걱정 없음)
 // 브라우저 정책상 첫 키 입력이나 클릭이 있어야 소리가 켜집니다.
 
+import { createMapMusic } from './mapMusic.js';
+
 const VOLUME = 0.5;
 
 export function createAudio({ muted = false } = {}) {
   let ctx = null;
   let master = null;
+  let music = null;
   let isMuted = muted;
 
   function ensure() {
@@ -16,6 +19,7 @@ export function createAudio({ muted = false } = {}) {
       master = ctx.createGain();
       master.gain.value = isMuted ? 0 : VOLUME;
       master.connect(ctx.destination);
+      music = createMapMusic(ctx, master);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
@@ -115,13 +119,21 @@ export function createAudio({ muted = false } = {}) {
 
   return {
     play(name) {
+      if (name === 'school') music?.duck();
       SOUNDS[name]?.();
+    },
+    updateMusic(themeId, elapsed) {
+      if (!isMuted) music?.update(themeId, elapsed);
+    },
+    stopMusic() {
+      music?.stop();
     },
     get muted() {
       return isMuted;
     },
     toggleMute() {
       isMuted = !isMuted;
+      if (isMuted) music?.stop();
       if (master) master.gain.value = isMuted ? 0 : VOLUME;
       return isMuted;
     },

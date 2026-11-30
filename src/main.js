@@ -147,6 +147,7 @@ function addToRecord(match) {
 
 // ── 화면 전환 ──
 function setScene(scene) {
+  if (scene !== 'game') audio.stopMusic();
   input.reset();
   app.scene = scene;
   touchControls.setScene(scene);
@@ -570,6 +571,7 @@ function update(dt) {
     }),
   );
   updateMatch(app.match, dt, commands);
+  if (app.match.phase === 'playing') audio.updateMusic(app.match.themeId, app.match.time);
   processEvents(dt);
   if (app.match.phase === 'result') finishMatch();
 }
